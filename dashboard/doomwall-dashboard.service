@@ -1,0 +1,14 @@
+[Unit]
+Description=DOOM WALL dashboard (camera-wall web page on port 8080)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /root/doom-wall/dashboard/server.py --port 8080 --list /root/doom-wall/dashboard/containers.json
+LimitNOFILE=65536
+Restart=on-failure
+RestartSec=3
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

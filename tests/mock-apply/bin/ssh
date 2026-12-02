@@ -1,0 +1,9 @@
+#!/bin/bash
+# Fake ssh: checks the safe options are used, "copies" to a per-node folder and runs the remote command there.
+alias=""; kh=""; args=("$@")
+while [ $# -gt 0 ]; do case "$1" in -o) case "$2" in HostKeyAlias=*) alias=${2#*=};; UserKnownHostsFile=*) kh=${2#*=};; esac; shift 2;; root@*) shift; break;; *) shift;; esac; done
+echo "ssh[$alias] kh=$kh :: $*" >> "$DWT/log"
+[ -n "$alias" ] && [ -n "$kh" ] || { echo "UNSAFE SSH (no HostKeyAlias/known_hosts)" >> "$DWT/log"; exit 1; }
+R="$DWT/remote/$alias"; mkdir -p "$R"
+cmd="$*"; cmd=${cmd//\/root\/doom-wall/$R/doom-wall}
+mkdir -p "$R/doom-wall"; DOOMWALL_NODE=$alias bash -c "$cmd"

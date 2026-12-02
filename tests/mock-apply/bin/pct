@@ -1,0 +1,8 @@
+#!/bin/bash
+echo "pct[$DOOMWALL_NODE] $*" >> "$DWT/log"
+if [ "$1" = create ]; then
+  id=$2; shift 2; net=""; while [ $# -gt 0 ]; do [ "$1" = --net0 ] && net=$2; shift; done
+  mkdir -p "$DOOMWALL_PVE/nodes/$DOOMWALL_NODE/lxc"
+  printf 'tags: doomwall\nnet0: %s\n#running\n' "$net" > "$DOOMWALL_PVE/nodes/$DOOMWALL_NODE/lxc/$id.conf"
+fi
+exit 0

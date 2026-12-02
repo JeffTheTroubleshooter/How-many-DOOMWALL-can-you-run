@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DOOM WALL · Live NVR</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand"><span class="rec"></span><b>DOOM WALL</b><span class="sub">NVR · LIVE VIEW</span></div>
+  <div class="stats">
+    <div class="online"><span id="onlineCount">0</span><small>/ <span id="totalCount">0</span> ALIVE</small></div>
+    <div class="deadc"><span id="deadCount">0</span><small>DEAD</small></div>
+    <div class="offc"><span id="offCount">0</span><small>OFFLINE</small></div>
+  </div>
+  <div id="cluster" title="Proxmox cluster, all nodes added together. Click for each node.">
+    <div class="cl-head"><span class="cl-dot"></span>CLUSTER <b id="clNodes">-</b></div>
+    <div class="cl-bars">
+      <div class="cl-row"><span>CPU</span><i><u id="clCpuBar"></u></i><b id="clCpu">-</b></div>
+      <div class="cl-row"><span>RAM</span><i><u id="clRamBar"></u></i><b id="clRam">-</b></div>
+      <div class="cl-row"><span>DSK</span><i><u id="clDskBar"></u></i><b id="clDsk">-</b></div>
+    </div>
+    <div class="cl-net"><span>NET</span><b id="clNet">-</b><span>GUESTS</span><b id="clGuests">-</b></div>
+    <div id="clPanel" class="hidden"></div>
+  </div>
+  <div id="roundInfo" class="hidden"></div>
+  <button id="startRound" title="Start a Last Bot Standing round">START ROUND</button>
+  <div id="roundPop" class="hidden">
+    <b>START A ROUND</b>
+    <label>Pressure after <input id="rPa" type="number" min="0" value="3" step="0.5"> min</label>
+    <label>Sudden death after <input id="rSa" type="number" min="0" value="7" step="0.5"> min</label>
+    <div class="rbtns"><button id="rGo">START</button><button id="rCancel">CANCEL</button></div>
+    <div id="rMsg"></div>
+  </div>
+  <div class="clock"><span id="clockDate"></span><span id="clockTime"></span></div>
+</header>
+<div id="winner" class="hidden"><span class="crown">&#128081;</span> <b>LAST BOT STANDING</b> <span id="winnerId"></span> <span class="wsub" id="winnerSub"></span></div>
+<div id="idle" class="hidden">PRESS <b>START ROUND</b> TO BEGIN</div>
+<main id="grid"></main>
+
+<div id="viewer" class="hidden">
+  <div class="vbar">
+    <span class="vid" id="vId">CT ---</span>
+    <span class="vmid"><span class="rec"></span> YOU ARE IN CONTROL · <span id="vMap"></span> · <span id="vNode"></span></span>
+    <span class="vip" id="vIp">0.0.0.0</span>
+  </div>
+  <div class="vscreen"><img id="vImg" alt=""><div id="vDead" class="vdead hidden"><b>YOU DIED</b><span>Press <kbd>Space</kbd> to respawn · <kbd>Esc</kbd> hands the game back to the bot</span></div><div id="vClick" class="vclick">Click the game to use the mouse for turning &amp; shooting</div></div>
+  <div class="vhelp">
+    <span><b>W / ↑</b> forward</span><span><b>S / ↓</b> back</span><span><b>A D</b> strafe</span><span><b>← →</b> turn</span>
+    <span><b>Ctrl / Click</b> fire</span><span><b>Space / E</b> open doors</span><span><b>Shift</b> run</span><span><b>1-7</b> weapons</span><span><b>Tab</b> map</span>
+    <button id="giveBack">Give control back to the bot (Esc)</button>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

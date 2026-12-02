@@ -1,0 +1,20 @@
+#!/sbin/openrc-run
+# OpenRC service for the DOOM WALL game server (Alpine Linux).
+# Settings live in /etc/conf.d/doomwall
+name="doomwall"
+description="DOOM WALL game server (DOOM + bot + video stream)"
+supervisor=supervise-daemon
+command=/usr/local/bin/doomwall
+command_args="--id ${DOOMWALL_ID:-0} --port ${DOOMWALL_PORT:-8666} --iwad /opt/doomwall/game.wad --skill ${DOOMWALL_SKILL:-4} --respawn-after ${DOOMWALL_RESPAWN:-0} --quiet ${DOOMWALL_EXTRA}"
+command_user="doom:doom"
+directory="/var/lib/doomwall"
+respawn_delay=2
+respawn_max=0
+
+depend() {
+    after net
+}
+
+start_pre() {
+    checkpath -d -o doom:doom -m 0755 /var/lib/doomwall
+}

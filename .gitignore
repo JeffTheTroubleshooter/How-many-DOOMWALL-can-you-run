@@ -1,0 +1,22 @@
+# build output / caches
+container/objs/
+__pycache__/
+*.pyc
+package/
+.local-test/
+# downloaded sources and game data (fetched by wads/get-freedoom.sh)
+vendor/
+wads/*.wad
+wads/*.zip
+# generated on the Proxmox node (contains your container IPs)
+dashboard/containers.json
+proxmox/doomwall.conf.bak
+# test screenshots (large)
+screens/
+# secrets never belong here
+*.key
+*.pem
+id_*
+.env
+dashboard/round.json
+tests/fixtures/

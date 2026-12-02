@@ -1,0 +1,21 @@
+Automated checks used while building (not needed to run DOOM WALL).
+Need: node + puppeteer-core (installed in /workspace/doom-wall-testtools on the build box) and google-chrome.
+  ../test-local.sh 12 ; node ui-test.js      -> grid, take control, input, Esc -> bot resumes (screens 01-07)
+  ../test-local.sh 100; node grid100.js      -> 10x10 wall, CPU/RAM, bandwidth, NO SIGNAL (screens 08-10)
+  node mouse.js                               -> mouse turning + pointer lock
+  python3 measure-cpu-ram.py "label"          -> per-process CPU/RAM of all running doomwall games
+
+cluster-bar.js        screenshots of the live cluster resource bar (run test-local.sh with
+                      DASH_ARGS="--cluster-json tests/fixtures/cluster-resources.json" first;
+                      generate that file with: python3 tests/make-example-cluster.py)
+mock-apply/run.sh     runs the REAL apply path of doomwall-setup.sh with fake pvesh/pct/ssh
+                      against generated example cluster answers (192.0.2.x). Nothing real is touched.
+make-example-cluster.py  writes example (fake) pvesh answers into tests/fixtures/ (gitignored)
+                      replay: python3 tests/make-example-cluster.py &&
+                              python3 proxmox/setup.py --mock tests/fixtures/cluster-readonly.json --dry-run --count 300
+pages-test.js         paged wall (box, local games) — kept as a history test; the live wall is all-tiles
+all-view-test.js      ALL view through the shared /mux connection + Take Control (box, local games)
+all-view-firefox.js   ALL view against a running wall with headless Firefox: tile counts, screenshot, browser CPU
+                      (pass the dashboard URL; there is no default lab address)
+check-wall.py         health-check a running dashboard: python3 tests/check-wall.py [host:port]
+                      default is 127.0.0.1:8080

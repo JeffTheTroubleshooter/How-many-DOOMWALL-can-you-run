@@ -1,0 +1,2 @@
+#!/bin/bash
+echo "local:vztmpl/alpine-3.22-default_20250617_amd64.tar.xz tzst 3MB"

@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+# Fake pvesh for box tests: reads come from the recorded cluster answers + the fake /etc/pve tree; changes are logged.
+import json, os, re, sys
+T = os.environ["DWT"]; PVE = os.environ["DOOMWALL_PVE"]
+fx = json.load(open(os.environ["DWT_FIXTURE"]))
+a = sys.argv[1:]
+open(f"{T}/log", "a").write("pvesh " + " ".join(a) + "\n")
+def lxcs():
+    out = []
+    for n in os.listdir(f"{PVE}/nodes"):
+        d = f"{PVE}/nodes/{n}/lxc"
+        for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            c = open(f"{d}/{f}").read(); m = re.search(r"^tags: *(.*)$", c, re.M)
+            out.append({"type": "lxc", "vmid": int(f[:-5]), "node": n, "status": "running" if "#running" in c else "stopped", "tags": m.group(1) if m else ""})
+    return out
+if a[0] == "get":
+    path = a[1]
+    if path == "/cluster/resources": print(json.dumps(lxcs())); sys.exit()
+    if re.fullmatch(r"/nodes/\w+/lxc/\d+/interfaces", path): print("[]"); sys.exit()
+    key = "pvesh " + " ".join(a)
+    if key in fx: sys.stdout.write(fx[key]["out"]); sys.exit(fx[key]["rc"])
+    sys.exit(f"fake pvesh: no answer for {key}")
+m = re.fullmatch(r"/nodes/(\w+)/lxc/(\d+)/config", a[1]) if len(a) > 1 else None
+if a[0] == "set" and m and "--net0" in a:
+    p = f"{PVE}/nodes/{m.group(1)}/lxc/{m.group(2)}.conf"; c = open(p).read()
+    c = re.sub(r"^net0:.*$", "net0: " + a[a.index("--net0") + 1], c, flags=re.M); open(p, "w").write(c)
