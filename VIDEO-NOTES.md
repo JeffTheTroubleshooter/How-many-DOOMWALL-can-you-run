@@ -217,7 +217,13 @@ Each command is quick. Give the newly started games a few seconds to boot before
 - At 300, if you want the fight: "Last bot standing. Nobody comes back." (START ROUND, leave Last Bot Standing checked, START.)
 - If you want the always-on wall: "And they just keep going. A bot dies, it reboots, the wall never ends." (Endless.)
 
-**Going past 300, until it breaks:** do not do this mid-climb, and do not create containers in the moment. `./scale.sh 350` will refuse and change nothing — there are only 300 today. After the 300 shot, if you still want a break attempt, later run `./doomwall-setup.sh --dry-run --count 350` (or 400) and only then create extra containers the scripts tag `doomwall`, on nodes that still have RAM and CPU. The original 300-run plan had a safe max around 484. Never touch vmbr0 or any non-doomwall guest. Do not delete anything for the bit.
+**Going past 300:** after the 300 shot, start **Endless** (so new bots join the fight and stay ALIVE), hard-refresh the wall once if you have not since the last dashboard update, then on camera run:
+
+```
+./add-more.sh 50
+```
+
+It creates 50 new doomwall containers (same template, tag, network, and game), starts them, and the open dashboard grows from 300 to 350 tiles by itself — no page reload. Progress looks like `Adding DOOM 605 … 654` and ends with `Now running 350 DOOMs`. `./scale.sh` then treats 350 as the full wall. Off camera you can preview with `./add-more.sh --dry-run 50`. To undo only those 50 (not the original 300), `./add-more.sh --remove-added` and type YES — do not do that on camera unless you mean to. Placement stays under the 85% CPU cap and skips nodes that are already full. Never touch vmbr0 or any non-doomwall guest.
 
 ## 8. Suggested on-camera lines
 
@@ -252,6 +258,7 @@ Each command is quick. Give the newly started games a few seconds to boot before
 - `./new-round.sh --endless` – start Endless (dead bots reboot, the wall never ends)
 - `./new-round.sh --status` – show the current round
 - `./scale.sh N` – run exactly N doomwall games, same split as the planner; `./scale.sh` shows the count
+- `./add-more.sh 50` / `./add-more.sh --dry-run 50` – create 50 more and grow the live wall; `--remove-added` undoes only those (type YES)
 - `./update-containers.sh` – push a new program/settings (difficulty) into this node's running containers
 - `./stop-containers.sh` / `./start-containers.sh`
 - `./destroy-containers.sh` – asks you to type YES

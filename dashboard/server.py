@@ -139,6 +139,11 @@ async def handle(reader, writer):
     if path == "/api/round":
         return await send_simple(writer, "200 OK", "application/json", json.dumps(round_public()))
 
+    if path == "/api/round/join":   # ?ids=605,606 — add those bots to the current Endless (or LBS) round
+        q = dict(kv.split("=", 1) for kv in query.split("&") if "=" in kv)
+        res = await round_join(q)
+        return await send_simple(writer, "200 OK" if res.get("ok") else "400 Bad Request", "application/json", json.dumps(res))
+
     if path == "/api/summary":
         SUMMARY["asked"] = time.time()
         if SUMMARY["task"] is None: SUMMARY["task"] = asyncio.ensure_future(summary_loop())
@@ -296,6 +301,42 @@ async def round_start(q):
     save_round()
     print("round %d started: %s, %d/%d games" % (ROUND["seq"], mode, sum(res.values()), len(lst)), flush=True)
     return {"ok": True, "started": sum(res.values()), "total": len(lst), "mode": mode}
+
+
+async def round_join(q):
+    """Poke only the given container IDs into the current round. Endless: they respawn and show ALIVE.
+    Last Bot Standing mid-round is best-effort (same pressure clock, respawn off). No-op if no round is running."""
+    if ROUND.get("state") != "running":
+        return {"ok": True, "joined": 0, "reason": "no running round"}
+    raw = q.get("ids") or q.get("id") or ""
+    want = set()
+    for part in raw.replace(";", ",").split(","):
+        part = part.strip()
+        if part.isdigit():
+            want.add(int(part))
+    if not want:
+        return {"ok": False, "error": "ids required"}
+    by_id = {int(c["id"]): c for c in merged_list()["containers"]}
+    lst = [by_id[i] for i in sorted(want) if i in by_id]
+    if not lst:
+        return {"ok": False, "error": "none of those ids are on the wall yet"}
+    mode = ROUND.get("mode") or "lbs"
+    pa, sa = int(ROUND.get("pa") or 180), int(ROUND.get("sa") or 420)
+    if mode == "endless":
+        url = "/newround?respawn=12&pressure=0"
+    else:
+        url = "/newround?respawn=0&pressure=1&pa=%d&sa=%d&protect=0" % (pa, sa)
+    sem = asyncio.Semaphore(64)
+    async def one(c):
+        async with sem:
+            return c["id"], await poke(c, url)
+    res = dict(await asyncio.gather(*(one(c) for c in lst)))
+    n = sum(res.values())
+    ROUND["total"] = int(ROUND.get("total") or 0) + n
+    ROUND["alive"] = int(ROUND.get("alive") or 0) + n
+    save_round()
+    print("round %s: joined %d/%d new bots" % (mode, n, len(lst)), flush=True)
+    return {"ok": True, "joined": n, "tried": len(lst), "mode": mode}
 
 
 async def round_loop(players, seq):

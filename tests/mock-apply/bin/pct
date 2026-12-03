@@ -1,8 +1,25 @@
 #!/bin/bash
 echo "pct[$DOOMWALL_NODE] $*" >> "$DWT/log"
+node=${DOOMWALL_NODE:-node1}
+pve=${DOOMWALL_PVE}
+find_conf() {
+  local id=$1
+  if [ -f "$pve/nodes/$node/lxc/$id.conf" ]; then echo "$pve/nodes/$node/lxc/$id.conf"; return; fi
+  local d n
+  for n in "$pve"/nodes/*/lxc/"$id".conf; do
+    [ -f "$n" ] && echo "$n" && return
+  done
+  return 1
+}
 if [ "$1" = create ]; then
   id=$2; shift 2; net=""; while [ $# -gt 0 ]; do [ "$1" = --net0 ] && net=$2; shift; done
-  mkdir -p "$DOOMWALL_PVE/nodes/$DOOMWALL_NODE/lxc"
-  printf 'tags: doomwall\nnet0: %s\n#running\n' "$net" > "$DOOMWALL_PVE/nodes/$DOOMWALL_NODE/lxc/$id.conf"
+  mkdir -p "$pve/nodes/$node/lxc"
+  printf 'tags: doomwall\nnet0: %s\n#running\n' "$net" > "$pve/nodes/$node/lxc/$id.conf"
+elif [ "$1" = start ]; then
+  f=$(find_conf "$2") && grep -q '#running' "$f" || echo '#running' >> "$f"
+elif [ "$1" = stop ]; then
+  f=$(find_conf "$2") && [ -n "$f" ] && sed -i '/#running/d' "$f"
+elif [ "$1" = destroy ]; then
+  f=$(find_conf "$2") && [ -n "$f" ] && rm -f "$f"
 fi
 exit 0

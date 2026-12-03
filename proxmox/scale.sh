@@ -83,9 +83,9 @@ d=json.loads(sys.argv[1])
 if not d.get("ok"):
     print("There are only %d DOOM WALL containers today ( %d running ). ./scale.sh %d would need %d more." % (d["have"], d["running"], d["want"], d["want"]-d["have"]))
     print("This helper will not create or delete anything.")
-    print("For a filmed break past 300: later, run  ./doomwall-setup.sh --dry-run --count N")
-    print("and only then create extra containers the scripts tag doomwall, on nodes with RAM/CPU")
-    print("left (the 300-run plan had a safe max around 484). Never touch vmbr0 or non-doomwall guests.")
+    print("To add more games (for example 50), run  ./add-more.sh --dry-run 50  and then  ./add-more.sh 50")
+    print("on the dashboard node. That creates only new doomwall containers under the 85% CPU cap.")
+    print("Never touch vmbr0 or non-doomwall guests.")
     sys.exit(2)
 print("plan: run %d of %d (now %d running)" % (d["want"], d["have"], d["running"]))
 for n,p in sorted(d["plan"].items()):

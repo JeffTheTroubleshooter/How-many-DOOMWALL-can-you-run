@@ -225,6 +225,9 @@ away for 5 minutes, the robot takes over again.
 ./scale.sh 10                 # run exactly 10 games (rest stay stopped, not deleted)
 ./scale.sh 300                # run all of them again
 ./scale.sh                    # how many are running now
+./add-more.sh 50              # create 50 more, start them, add them to the live wall
+./add-more.sh --dry-run 50    # show the plan only
+./add-more.sh --remove-added  # undo only those added containers (type YES)
 ./destroy-containers.sh       # DELETE all DOOM containers – shows the list, type YES
 ```
 
@@ -322,6 +325,7 @@ the wall shows the last winner, or **PRESS START ROUND TO BEGIN**.
   node1 109 (CT 301-405 + 601-604), node4 22 (406-427), node3 65 (428-492), node2 104 (497-600).
   64 MB RAM / 256 MB disk each, difficulty 4. Start a Last Bot Standing or Endless round from START ROUND.
   `./scale.sh N` starts or stops only doomwall containers so exactly N are running, in the same split.
+  `./add-more.sh N` creates N new ones (same template, tag, and network) and the dashboard grows by itself.
 * Private game network: Proxmox SDN VXLAN zone `dwall`, switch `doomnet`, 10.77.0.0/16 across all 4 nodes
   (MTU 1450). The dashboard node has 10.77.0.1 (file `/etc/network/interfaces.d/doomwall-gw`). The hosts' LAN
   bridge is not changed. The old test bridge vmbr77 was retired (saved under `/etc/network/doomwall-vmbr77.disabled`).

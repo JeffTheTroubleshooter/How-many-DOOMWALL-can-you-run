@@ -220,11 +220,15 @@
   }, 500);
 
   // ---------- container list ----------
+  let listSig = "";
   async function loadList() {
     try {
       const r = await fetch("containers.json", { cache: "no-store" });
       list = await r.json();
     } catch (_) { return; }
+    const sig = (list.containers || []).map((c) => c.id + ":" + (c.ip || "") + ":" + (c.node || "")).join(",");
+    if (sig && sig === listSig) return;
+    listSig = sig;
     nodeColors = {};
     (list.nodes || []).forEach((n, i) => nodeColors[n.name] = n.color || PALETTE[i % PALETTE.length]);
     let i = Object.keys(nodeColors).length;
@@ -395,7 +399,7 @@
   if (params.get("cluster") === "open") $("clPanel").classList.remove("hidden");
   pollCluster(); setInterval(pollCluster, 2000);
 
-  setInterval(loadList, 30000);
+  setInterval(loadList, 2000);   // pick up newly added containers without a reload
 
   // test hooks: ?select=ID shows the button, ?control=ID takes control once it is online
   const autoSel = +params.get("select"), autoCtl = +params.get("control");

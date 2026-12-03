@@ -20,3 +20,4 @@ id_*
 .env
 dashboard/round.json
 tests/fixtures/
+proxmox/add-more-state.json

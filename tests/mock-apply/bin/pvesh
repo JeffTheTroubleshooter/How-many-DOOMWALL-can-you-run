@@ -24,3 +24,16 @@ m = re.fullmatch(r"/nodes/(\w+)/lxc/(\d+)/config", a[1]) if len(a) > 1 else None
 if a[0] == "set" and m and "--net0" in a:
     p = f"{PVE}/nodes/{m.group(1)}/lxc/{m.group(2)}.conf"; c = open(p).read()
     c = re.sub(r"^net0:.*$", "net0: " + a[a.index("--net0") + 1], c, flags=re.M); open(p, "w").write(c)
+
+# start/stop/delete for add-more undo and scale
+m2 = re.fullmatch(r"/nodes/(\w+)/lxc/(\d+)(?:/status/(start|stop))?", a[1]) if len(a) > 1 else None
+if m2:
+    node, vid, act = m2.group(1), m2.group(2), m2.group(3)
+    path = f"{PVE}/nodes/{node}/lxc/{vid}.conf"
+    if a[0] == "delete" and os.path.exists(path):
+        os.remove(path); print("null"); sys.exit(0)
+    if a[0] == "create" and act and os.path.exists(path):
+        c = open(path).read()
+        if act == "start" and "#running" not in c: open(path, "w").write(c.rstrip()+"\n#running\n")
+        if act == "stop": open(path, "w").write(c.replace("#running\n", "").replace("#running", ""))
+        print("null"); sys.exit(0)
