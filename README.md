@@ -220,7 +220,11 @@ away for 5 minutes, the robot takes over again.
 ./stop-containers.sh pve4     # just one node
 ./make-dashboard-list.sh      # after starting, if IPs changed (DHCP)
 ./new-round.sh                # start a Last Bot Standing round (START ROUND button)
-./new-round.sh --wait         # wait and print the winner
+./new-round.sh --endless      # start Endless: dead bots reboot, the wall never ends
+./new-round.sh --wait         # Last Bot Standing: wait and print the winner
+./scale.sh 10                 # run exactly 10 games (rest stay stopped, not deleted)
+./scale.sh 300                # run all of them again
+./scale.sh                    # how many are running now
 ./destroy-containers.sh       # DELETE all DOOM containers – shows the list, type YES
 ```
 
@@ -276,20 +280,25 @@ In `proxmox/doomwall.conf`:
 
 After changing it, run `./update-containers.sh` on each node (it only touches running DOOM containers,
 and restarts the games in them). New containers use the setting automatically. `RESPAWN_AFTER` in the
-config file is ignored: dead bots stay dead; start a round from the dashboard.
+config file is the default if a game is started with no round: use the START ROUND dialog (or
+`./new-round.sh`) so every bot is clearly in Last Bot Standing or Endless.
 
 The header shows **ALIVE / DEAD / OFFLINE**. If you take control and die, a YOU DIED screen appears:
 **Space** respawns, **Esc** hands the (dead) game to the bot.
 
-## Rounds: LAST BOT STANDING
+## Rounds: LAST BOT STANDING or ENDLESS
 
-Every round is Last Bot Standing. Press **START ROUND** in the header (or run `proxmox/new-round.sh`
-on the node where the dashboard runs). After boot, or when no round is running, the wall shows the
-last winner, or **PRESS START ROUND TO BEGIN**.
+Press **START ROUND** in the header (or run `proxmox/new-round.sh` on the node where the dashboard
+runs) and pick a mode. Last Bot Standing is the default. After boot, or when no round is running,
+the wall shows the last winner, or **PRESS START ROUND TO BEGIN**.
 
-Press **START ROUND**, set the pressure and sudden-death times if you want, then START.
-Every round has a random winner. `./new-round.sh --wait` prints the countdown and the winner at the end.
-`./new-round.sh --status` shows the round. `--lbs` is a harmless alias.
+* **Last Bot Standing** — set the pressure and sudden-death times if you want, then START. Dead bots
+  stay SIGNAL LOST until one is left. Every round has a random winner.
+  `./new-round.sh --wait` prints the countdown and the winner at the end.
+* **Endless** — dead bots reboot (about 12 seconds) and the wall never ends. Pressure is off.
+  `./new-round.sh --endless` starts this from the shell.
+
+`./new-round.sh --status` shows the current round. `--lbs` is a harmless alias for Last Bot Standing.
 
 **How Last Bot Standing works**
 
@@ -311,7 +320,8 @@ Every round has a random winner. `./new-round.sh --wait` prints the countdown an
 
 * **300 DOOM containers running**, built with `./doomwall-setup.sh --count 300`:
   node1 109 (CT 301-405 + 601-604), node4 22 (406-427), node3 65 (428-492), node2 104 (497-600).
-  64 MB RAM / 256 MB disk each, difficulty 4. Rounds are Last Bot Standing (START ROUND).
+  64 MB RAM / 256 MB disk each, difficulty 4. Start a Last Bot Standing or Endless round from START ROUND.
+  `./scale.sh N` starts or stops only doomwall containers so exactly N are running, in the same split.
 * Private game network: Proxmox SDN VXLAN zone `dwall`, switch `doomnet`, 10.77.0.0/16 across all 4 nodes
   (MTU 1450). The dashboard node has 10.77.0.1 (file `/etc/network/interfaces.d/doomwall-gw`). The hosts' LAN
   bridge is not changed. The old test bridge vmbr77 was retired (saved under `/etc/network/doomwall-vmbr77.disabled`).

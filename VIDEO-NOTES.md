@@ -59,8 +59,9 @@ Every container runs its **own real copy of DOOM**, plays it with a little robot
 
 Plain reading: on the default setting a robot dies about once every 2 minutes; on Nightmare about once every 45 seconds. These are small samples (13–16 robots, ~5 minutes), on random Freedoom levels, so treat them as a rough guide.
 
+**How to say this on camera:** you do not need to recite the table. Hold one tile or the header and pick one or two numbers: "Each of these is about 17 megabytes. A hundred of them was about a core or two and 22 megabit on the network." Cut to the wall, not a spreadsheet.
 
-## 5. What 300 will need (ESTIMATES – not measured at 300 yet)
+## 5. What 300 will need (ESTIMATES – later measured in 7d)
 
 300 containers has **not been run yet**. These are projections from the numbers above:
 
@@ -70,7 +71,9 @@ Plain reading: on the default setting a robot dies about once every 2 minutes; o
 - **Network to the dashboard: about 8 MB/s (about 65 Mbit/s)** if all 300 tiles are streamed to one browser at once (3 × the measured 100). The dashboard shows all 300 tiles on one screen (~2 frames/s per tile, one shared connection).
 - **Disk: 256 MB × 300 = 75 GB allocated at most; about 12 GB really used** (300 × ~39 MB). The `local-lvm` has room (about 335 GB free on the dashboard node). It is thin-provisioned.
 - **Dead bots cost less:** a bot that has lost signal stops sending pictures until it reboots.
-- **Still to build before 300:** a private network that reaches all 4 nodes (Proxmox SDN VXLAN), and the 100-per-page dashboard. Only the one node has the private network today.
+- **Still to build before 300:** a private network that reaches all 4 nodes (Proxmox SDN VXLAN), and the 100-per-page dashboard. Only the one node has the private network today. **Update:** this was built, and 300 has been run — use the real numbers in §7d, not only these estimates.
+
+**How to say this on camera:** do not read the estimate list. After the climb hits 300, one line is enough: "CPU is the limit, not memory. The small boxes get fewer games so they don't melt." Then go to the cluster bar or the real 300-run numbers.
 
 ## 6. The crash-bug story (good "behind the scenes" segment)
 
@@ -80,15 +83,18 @@ Plain reading: on the default setting a robot dies about once every 2 minutes; o
 - Fix: made the buffer 4× bigger and added a safety check that skips a wall piece rather than overflowing. After the fix: **30 of 30 survived 4 minutes** on that same level (measured).
 - Fun line: "DOOM crashed because of a 1993 limit that nobody hit with 1990s levels. Running hundreds of copies at random levels found it in minutes."
 
+**How to say this on camera:** 20–30 seconds, after the wall is up. "The first time I tried this, one of them just died. Not the bot — the program. 1993 DOOM had a tiny buffer, and a huge Freedoom level wrote past the end of it. I forced 30 copies onto that level: 13 crashes in 3 minutes. I made the buffer bigger and added a safety check. Same test: 30 of 30, four minutes, no crash."
+
 ## 7. New: difficulty and death = SIGNAL LOST
 
 - **Difficulty** is one setting, `DIFFICULTY` in `proxmox/doomwall.conf`: 1 Easy, 2 Medium, 3 Hurt Me Plenty, **4 Ultra-Violence (default)**, 5 Nightmare (monsters are faster and come back to life, so the wall dies much faster).
 - When a robot **dies**, its tile turns into static with **SIGNAL LOST · ☠ DEAD · DEATHS n**. ID and IP stay visible.
-- Dead bots stay **SIGNAL LOST** until the next **START ROUND**. (The old “reboot after 12 seconds” endless wall is gone.)
+- In **Last Bot Standing**, dead bots stay **SIGNAL LOST** until the next **START ROUND**.
+- In **Endless**, a dead bot reboots after about **12 seconds** and is back in the fight. The wall never ends.
 - The header shows **ALIVE / DEAD / OFFLINE** counts, plus a count per node.
 - If **you** die while in control: a big **YOU DIED** screen. Press **Space** to respawn and keep playing, or **Esc** to hand the dead game back to the robot (it stays dead until the next round).
 - Each game now remembers its death count.
-- Press **START ROUND** (or run `./new-round.sh`) to start a Last Bot Standing round: every bot starts a fresh game at once.
+- Press **START ROUND** (or run `./new-round.sh`) and pick **Last Bot Standing** or **Endless**. Last Bot Standing is the default. Every bot starts a fresh game at once.
 
 
 ## 7b. Video concept: "LAST BOT STANDING"
@@ -97,12 +103,12 @@ Plain reading: on the default setting a robot dies about once every 2 minutes; o
 
 **Settings** (in `proxmox/doomwall.conf`, then run `./update-containers.sh` on each node that has containers):
 - `DIFFICULTY="5"` (Nightmare) – or `"4"` for a longer round
-- Dead bots stay dead until the next START ROUND. (There is no endless respawn setting.)
+- For Last Bot Standing, dead bots stay dead until the next START ROUND. For an always-on wall, pick **Endless** in the same START ROUND dialog (or `./new-round.sh --endless`).
 
 **What the dashboard does:**
 - The header **ALIVE** number is big and green, next to the red **DEAD** count and the OFFLINE count.
 - When exactly **one** bot is left alive (and nobody respawns), the page shows a gold **LAST BOT STANDING – CT <id> · <ip>** banner with its node, kills and map, and the winner tile gets a glowing gold border and a crown.
-- **START ROUND** button (or `./new-round.sh`): opens the start dialog, then every bot starts a fresh game at once, all tiles come back to life, ready for the next Last Bot Standing round. After boot the wall shows the last winner, or **PRESS START ROUND TO BEGIN**.
+- **START ROUND** button (or `./new-round.sh`): opens the start dialog. Pick Last Bot Standing (default) or Endless, then START. Every bot starts a fresh game at once. After boot the wall shows the last winner, or **PRESS START ROUND TO BEGIN**.
 
 **Tested (on the build computer, 12 bots, no respawn):** killed 8 -> the wall showed 2 alive / 10 dead and they **stayed dead for the 16 seconds I watched**; killed down to one -> winner banner and crown appeared for that container; pressed START ROUND -> 12 of 12 alive again within 4 seconds. **Now also run on the real 300 wall — see 7e.**
 
@@ -186,13 +192,41 @@ Both test rounds started all 300 games at once with respawn off, pressure at 3 m
 
 Most of the last bots died in the first 30–40 seconds of sudden death. The gold WINNER banner shows the CT number and the round time; the winner's tile gets a crown. Start from the **START ROUND** button or `./new-round.sh` (see §10). Every round has a random winner.
 
+
+## 7f. Filming the climb (1 → 10 → 50 → 100 → 200 → 300)
+
+The containers are already built. Between shots, on the dashboard node in `/root/doom-wall/proxmox`, run one command so exactly N games are running. It only starts or stops containers tagged `doomwall`. Nothing is created or deleted, and other guests are never touched.
+
+```
+./scale.sh 1
+./scale.sh 10
+./scale.sh 50
+./scale.sh 100
+./scale.sh 200
+./scale.sh 300
+./scale.sh            # how many are running now (same as --status)
+```
+
+Each command is quick. Give the newly started games a few seconds to boot before the next shot. Stopped containers stay on the wall as dark **OFFLINE** tiles, so the header count (ALIVE N / OFFLINE the rest) matches what is actually playing. You do not need to hide them.
+
+**Easy on-camera pattern:** start in Endless (START ROUND → Endless → START) so tiles stay alive while you climb. Say the number, run the command, wait for the ALIVE count, then talk. Or climb first with no round, then start Endless or Last Bot Standing when you reach 300.
+
+**Lines you can use:**
+- "Let's start with one." / "Now ten." / "Fifty." / "A hundred." / "Two hundred." / "Three hundred. That's the whole wall."
+- "Each one of these is a real copy of DOOM in its own container. I'm just turning more of them on."
+- At 300, if you want the fight: "Last bot standing. Nobody comes back." (START ROUND, leave Last Bot Standing checked, START.)
+- If you want the always-on wall: "And they just keep going. A bot dies, it reboots, the wall never ends." (Endless.)
+
+**Going past 300, until it breaks:** do not do this mid-climb, and do not create containers in the moment. `./scale.sh 350` will refuse and change nothing — there are only 300 today. After the 300 shot, if you still want a break attempt, later run `./doomwall-setup.sh --dry-run --count 350` (or 400) and only then create extra containers the scripts tag `doomwall`, on nodes that still have RAM and CPU. The original 300-run plan had a safe max around 484. Never touch vmbr0 or any non-doomwall guest. Do not delete anything for the bit.
+
 ## 8. Suggested on-camera lines
 
-- Hook: **"This is 300 containers… all running DOOM."** (say it only once 300 are really up – today the real test is 5.)
+- Hook: **"This is 300 containers… all running DOOM."** (say it once the ALIVE count is 300.)
 - "Not 1, not 2, not 3… but 4 computers in one cluster, and one of them is a full-size PC."
 - "Each of these is a separate Linux computer. Each one uses about 17 megabytes of memory."
 - "Those aren't videos. Every one of these screens is a real copy of DOOM running in its own container, being played by a robot."
-- "Watch what happens when a robot dies… *signal lost*. Twelve seconds later it reboots and is back in the fight."
+- Endless: "Watch what happens when a robot dies… *signal lost*. Twelve seconds later it reboots and is back in the fight."
+- Last Bot Standing: "This time nobody comes back. Watch the wall go dark, one tile at a time."
 - "Want to play? Click any camera, hit Take Control… I'm in. Now I'll leave – and the robot takes over exactly where I stopped."
 - "I turned the difficulty up. Then I turned it to Nightmare. Look at the dead counter."
 - Ending: type the destroy command, type **YES** on camera, watch the wall go to NO SIGNAL.
@@ -202,10 +236,10 @@ Most of the last bots died in the first 30–40 seconds of sudden death. The gol
 1. **Cold open:** the full wall (all green LIVE), the ALIVE counter at the full number, "This is 300 containers running DOOM."
 2. **The hardware:** the 4 nodes on the desk, then the Proxmox web page showing the cluster (22 threads, ~54 GB).
 3. **One container:** open one in Proxmox, show it's tiny (64 MB limit, ~17 MB used, 256 MB disk).
-4. **The script:** run the create script; speed up the wall lighting up tile by tile.
+4. **The climb:** `./scale.sh 1`, then 10, 50, 100, 200, 300. Cut or speed between shots. ALIVE count is the number. (The create script is a setup shot if you want it, not the climb itself.)
 5. **Zoom on a tile:** ID left, IP right, LIVE dot, clock, node colour.
 6. **Take Control:** click, fullscreen, play for 15 seconds, press Esc, show the robot continuing.
-7. **Deaths:** zoom on a tile going to SIGNAL LOST, then rebooting; show the header DEAD counter.
+7. **Deaths:** in Endless, zoom on a tile going to SIGNAL LOST, then rebooting; in Last Bot Standing, it stays dark. Show the header DEAD counter.
 8. **Pull the plug:** unplug one node. Its tiles go NO SIGNAL (header shows that node 0 alive).
 9. **Numbers slide:** RAM per game, CPU, network, disk. (Use measured numbers; label 300-container ones as estimates until measured.)
 10. **The crash story:** 20 seconds, with the 13 crashes in 3 minutes.
@@ -215,7 +249,9 @@ Most of the last bots died in the first 30–40 seconds of sudden death. The gol
 
 - `./make-dashboard-list.sh` – refresh the list the page reads
 - `./new-round.sh` / `./new-round.sh --wait` – start a Last Bot Standing round (same as the START ROUND button), optionally wait and print the winner. `--lbs` is a harmless alias.
+- `./new-round.sh --endless` – start Endless (dead bots reboot, the wall never ends)
 - `./new-round.sh --status` – show the current round
+- `./scale.sh N` – run exactly N doomwall games, same split as the planner; `./scale.sh` shows the count
 - `./update-containers.sh` – push a new program/settings (difficulty) into this node's running containers
 - `./stop-containers.sh` / `./start-containers.sh`
 - `./destroy-containers.sh` – asks you to type YES

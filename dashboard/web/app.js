@@ -321,13 +321,15 @@
     }
   }, 28);
 
-  // ---------- START ROUND (Last Bot Standing) ----------
+  // ---------- START ROUND (Last Bot Standing or Endless) ----------
 
   function fmtDur(s) { s = Math.max(0, Math.round(s || 0)); return `${Math.floor(s / 60)}:${pad(s % 60)}`; }
   async function pollRound() {
     try { roundState = await (await fetch("api/round", { cache: "no-store" })).json(); } catch (_) { return; }
     const r = roundState, el = $("roundInfo");
-    if (r.state === "running") {
+    if (r.mode === "endless" && r.state === "running") {
+      el.innerHTML = `<b>ENDLESS</b> ${fmtDur(r.elapsed)}`; el.className = "endless";
+    } else if (r.state === "running") {
       const phase = r.elapsed >= r.sa ? "SUDDEN DEATH" : r.elapsed >= r.pa ? "PRESSURE" : "LAST BOT STANDING";
       el.innerHTML = `<b>${phase}</b> ${fmtDur(r.elapsed)} \u00b7 <b>${r.alive}</b> LEFT`;
       el.className = r.elapsed >= r.sa ? "sudden" : r.elapsed >= r.pa ? "press" : "";
@@ -340,11 +342,15 @@
   $("startRound").addEventListener("click", () => { pop.classList.toggle("hidden"); $("rMsg").textContent = ""; });
   $("idle").addEventListener("click", () => { pop.classList.remove("hidden"); $("rMsg").textContent = ""; });
   $("rCancel").addEventListener("click", () => pop.classList.add("hidden"));
+  document.querySelectorAll("input[name=rmode]").forEach((r) => r.addEventListener("change", () =>
+    pop.classList.toggle("endless", document.querySelector("input[name=rmode]:checked").value === "endless")));
   $("rGo").addEventListener("click", async () => {
-    const q = new URLSearchParams({
-      pa: String(Math.round(parseFloat($("rPa").value || "3") * 60)),
-      sa: String(Math.round(parseFloat($("rSa").value || "7") * 60)),
-    });
+    const mode = document.querySelector("input[name=rmode]:checked").value;
+    const q = new URLSearchParams({ mode });
+    if (mode === "lbs") {
+      q.set("pa", String(Math.round(parseFloat($("rPa").value || "3") * 60)));
+      q.set("sa", String(Math.round(parseFloat($("rSa").value || "7") * 60)));
+    }
     $("rMsg").textContent = "starting\u2026";
     try {
       const r = await (await fetch("api/round/start?" + q, { method: "POST" })).json();

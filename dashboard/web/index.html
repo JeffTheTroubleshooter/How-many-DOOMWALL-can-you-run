@@ -25,11 +25,13 @@
     <div id="clPanel" class="hidden"></div>
   </div>
   <div id="roundInfo" class="hidden"></div>
-  <button id="startRound" title="Start a Last Bot Standing round">START ROUND</button>
+  <button id="startRound" title="Start a round: Last Bot Standing or Endless">START ROUND</button>
   <div id="roundPop" class="hidden">
     <b>START A ROUND</b>
-    <label>Pressure after <input id="rPa" type="number" min="0" value="3" step="0.5"> min</label>
-    <label>Sudden death after <input id="rSa" type="number" min="0" value="7" step="0.5"> min</label>
+    <label><input type="radio" name="rmode" value="lbs" checked> LAST BOT STANDING <small>no respawn, pressure grows until one bot is left</small></label>
+    <label><input type="radio" name="rmode" value="endless"> ENDLESS <small>dead bots reboot, the wall never ends</small></label>
+    <label class="rpress">Pressure after <input id="rPa" type="number" min="0" value="3" step="0.5"> min</label>
+    <label class="rpress">Sudden death after <input id="rSa" type="number" min="0" value="7" step="0.5"> min</label>
     <div class="rbtns"><button id="rGo">START</button><button id="rCancel">CANCEL</button></div>
     <div id="rMsg"></div>
   </div>

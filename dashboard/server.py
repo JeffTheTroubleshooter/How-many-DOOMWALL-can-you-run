@@ -126,12 +126,12 @@ async def handle(reader, writer):
         await asyncio.gather(pipe(reader, uw), pipe(ur, writer))
         return
 
-    if path == "/api/newround":     # alias of START ROUND (Last Bot Standing)
+    if path == "/api/newround":     # alias of START ROUND (default Last Bot Standing; ?mode=endless)
         q = dict(kv.split("=", 1) for kv in query.split("&") if "=" in kv)
         res = await round_start(q)
         return await send_simple(writer, "200 OK" if res.get("ok") else "400 Bad Request", "application/json", json.dumps(res))
 
-    if path == "/api/round/start":  # ?pa=180&sa=420
+    if path == "/api/round/start":  # ?mode=lbs|endless&pa=180&sa=420
         q = dict(kv.split("=", 1) for kv in query.split("&") if "=" in kv)
         res = await round_start(q)
         return await send_simple(writer, "200 OK" if res.get("ok") else "400 Bad Request", "application/json", json.dumps(res))
@@ -225,8 +225,8 @@ async def cluster_info():
         return CLUSTER["data"]
 
 
-# ---------- rounds: Last Bot Standing (respawn off, pressure, one winner). State is saved so a dashboard
-# restart still shows the last winner (or idle "press START ROUND") instead of falling back to endless play.
+# ---------- rounds: Last Bot Standing (respawn off, one winner) or Endless (dead bots reboot).
+# State is saved so a dashboard restart still shows the last winner, an endless wall, or "press START ROUND".
 ROUND = {"state": "idle", "mode": "lbs", "started": 0, "ended": 0, "winner": None, "tie": False,
          "alive": 0, "total": 0, "pa": 180, "sa": 420, "task": None, "seq": 0}
 ROUND_FILE = os.path.join(HERE, "round.json")
@@ -258,9 +258,7 @@ def load_round():
         return
     for k, v in d.items():
         if k != "task" and k in ROUND: ROUND[k] = v
-    if ROUND.get("mode") == "endless":
-        ROUND["mode"] = "lbs"
-        if ROUND["state"] != "over": ROUND["state"] = "idle"
+    # older saves with a typo'd mode are ignored; endless stays endless
 
 
 def round_public():
@@ -274,22 +272,30 @@ def round_public():
 
 async def round_start(q):
     lst = merged_list()["containers"]
+    mode = q.get("mode", "lbs")
+    if mode not in ("lbs", "endless"):
+        return {"ok": False, "error": "mode must be lbs or endless"}
     try:
         pa = max(0, int(q.get("pa", 180))); sa = max(pa, int(q.get("sa", 420)))
+        respawn = max(1, int(q.get("respawn", 12)))
     except ValueError:
-        return {"ok": False, "error": "pa/sa must be seconds"}
+        return {"ok": False, "error": "pa/sa/respawn must be numbers"}
     if ROUND["task"]: ROUND["task"].cancel(); ROUND["task"] = None
     sem = asyncio.Semaphore(128)
     async def one(c):
-        url = "/newround?respawn=0&pressure=1&pa=%d&sa=%d&protect=0" % (pa, sa)
+        if mode == "endless":
+            url = "/newround?respawn=%d&pressure=0" % respawn
+        else:
+            url = "/newround?respawn=0&pressure=1&pa=%d&sa=%d&protect=0" % (pa, sa)
         async with sem: return c["id"], await poke(c, url)
     res = dict(await asyncio.gather(*(one(c) for c in lst)))
-    ROUND.update(state="running", mode="lbs", started=time.time(), ended=0,
+    ROUND.update(state="running", mode=mode, started=time.time(), ended=0,
                  winner=None, tie=False, total=sum(res.values()), alive=sum(res.values()), pa=pa, sa=sa, seq=ROUND["seq"] + 1)
-    ROUND["task"] = asyncio.ensure_future(round_loop([c for c in lst if res.get(c["id"])], ROUND["seq"]))
+    if mode == "lbs":
+        ROUND["task"] = asyncio.ensure_future(round_loop([c for c in lst if res.get(c["id"])], ROUND["seq"]))
     save_round()
-    print("round %d started: lbs, %d/%d games" % (ROUND["seq"], sum(res.values()), len(lst)), flush=True)
-    return {"ok": True, "started": sum(res.values()), "total": len(lst)}
+    print("round %d started: %s, %d/%d games" % (ROUND["seq"], mode, sum(res.values()), len(lst)), flush=True)
+    return {"ok": True, "started": sum(res.values()), "total": len(lst), "mode": mode}
 
 
 async def round_loop(players, seq):
@@ -535,10 +541,12 @@ async def main():
     STATE["list_path"] = os.path.abspath(a.list)
     load_list()
     load_round()
-    if ROUND["state"] == "running":
+    if ROUND["state"] == "running" and ROUND.get("mode") == "lbs":
         lst = merged_list()["containers"]
         ROUND["task"] = asyncio.ensure_future(round_loop(lst, ROUND["seq"]))
         print("resumed round %d (%d left)" % (ROUND["seq"], ROUND.get("alive") or len(lst)), flush=True)
+    elif ROUND["state"] == "running" and ROUND.get("mode") == "endless":
+        print("endless wall still running", flush=True)
     elif ROUND["state"] == "over" and ROUND.get("winner"):
         print("last winner still shown: CT %s" % ROUND["winner"], flush=True)
     if a.scan:
