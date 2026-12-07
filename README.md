@@ -27,6 +27,7 @@ right where you left off. The game never restarts.
 | `test-local.sh` | Try everything on ONE Linux PC, no Proxmox needed |
 | `start-dashboard.sh` | Starts the camera-wall web page |
 | `doomwall-setup.sh` | **Easiest way**: asks how many containers, checks your cluster's resources, sets up the network, creates everything |
+| `proxmox/doomwall.sh` | **Interactive menu**: setup, status, add more, start a round, restart the dashboard, and removal |
 | `proxmox/doomwall.conf` | **The only file you edit**: node names, numbers, network |
 | `proxmox/create-containers.sh` | Makes the DOOM containers |
 | `proxmox/make-dashboard-list.sh` | Tells the web page where every container is |
@@ -214,6 +215,18 @@ away for 5 minutes, the robot takes over again.
 
 ## Everyday commands (run in `/root/doom-wall/proxmox`)
 
+The easiest everyday entry is the menu. Run it as root on a Proxmox node and pick a number:
+
+```
+./doomwall.sh                 # prompt-driven menu (setup, status, add, rounds, removal)
+```
+
+It walks you through each step (including a dry-run plus y/N before adding containers, and a YES
+gate before any deletion). Removal can undo only the containers created by `add-more.sh`, or
+delete the whole wall (every container tagged `doomwall`). Other guests and the network (including
+vmbr0) are never touched. You can also pass a command if you do not want the menu, for example
+`./doomwall.sh status` or `./doomwall.sh add 50 --dry-run`.
+
 ```
 ./stop-containers.sh          # stop all 100 (nothing deleted)
 ./start-containers.sh         # start them again
@@ -341,7 +354,10 @@ the wall shows the last winner, or **PRESS START ROUND TO BEGIN**.
   * Random (`./new-round.sh --lbs`): **CT 365** won after **7:38** (20:21:14–20:28:52 AST).
     Left: 156 at 1:00, 98 at 2:00, 74 at 3:00, 52 at 4:00, 39 at 5:00, 29 at 6:00, 21 at 7:03, 1 at 7:38.
 * Quick health check: `python3 /root/doom-wall/tests/check-wall.py`.
-* Remove everything: `./doomwall-setup.sh --uninstall` (asks for YES).
+* Remove everything: `./doomwall.sh` option 7, or `./doomwall-setup.sh --uninstall` (asks for YES).
+  The menu's whole-wall removal deletes only doomwall-tagged containers (and optionally the
+  dashboard service). It does not change the network. `--uninstall` also removes the DOOM WALL
+  SDN / doomnet pieces, still never vmbr0.
 
 ## If something goes wrong
 

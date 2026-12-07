@@ -19,3 +19,5 @@ all-view-firefox.js   ALL view against a running wall with headless Firefox: til
                       (pass the dashboard URL; there is no default lab address)
 check-wall.py         health-check a running dashboard: python3 tests/check-wall.py [host:port]
                       default is 127.0.0.1:8080
+
+doomwall-menu-box.sh  box test of proxmox/doomwall.sh (fake pvesh/pct/ssh; nothing real is touched)

@@ -69,7 +69,7 @@ for id in "${WANTED[@]}"; do
      --cores "$(cfg CORES)" --memory "$(cfg MEMORY_MB)" --swap "$(cfg SWAP_MB)" \
      --rootfs "$RS:$(cfg DISK_GB)" --net0 "$($DW netcfg $id)" \
      --tags doomwall --description "DOOM WALL game container - created by doom-wall scripts" \
-     --onboot 0 >/dev/null || { echo "!! pct create $id failed"; continue; }
+     --onboot 1 >/dev/null || { echo "!! pct create $id failed"; continue; }
   pct start $id || { echo "!! could not start $id"; continue; }
   for i in $(seq 1 30); do pct exec $id -- true 2>/dev/null && break; sleep 1; done
   pct exec $id -- mkdir -p /opt/doomwall /usr/local/bin /etc/conf.d

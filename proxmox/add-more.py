@@ -323,7 +323,7 @@ pct create {vid} {shlex.quote(template)} --hostname doom-{vid} --ostype alpine -
   --cores {cores} --memory {memory} --swap {swap} \
   --rootfs {shlex.quote(str(storage))}:{disk} --net0 {shlex.quote(net)} \
   --tags doomwall --description 'DOOM WALL game container - created by add-more.sh' \
-  --onboot 0 >/dev/null
+  --onboot 1 >/dev/null
 pct start {vid}
 for i in $(seq 1 30); do pct exec {vid} -- true 2>/dev/null && break; sleep 1; done
 pct exec {vid} -- mkdir -p /opt/doomwall /usr/local/bin /etc/conf.d
