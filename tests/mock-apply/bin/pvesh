@@ -13,13 +13,54 @@ def lxcs():
             c = open(f"{d}/{f}").read(); m = re.search(r"^tags: *(.*)$", c, re.M)
             out.append({"type": "lxc", "vmid": int(f[:-5]), "node": n, "status": "running" if "#running" in c else "stopped", "tags": m.group(1) if m else ""})
     return out
+SDN_PATH = os.path.join(T, "sdn.json")
+def load_sdn():
+    if os.path.exists(SDN_PATH):
+        return json.load(open(SDN_PATH))
+    return None
+def save_sdn(d):
+    json.dump(d, open(SDN_PATH, "w"), indent=1)
+
 if a[0] == "get":
     path = a[1]
     if path == "/cluster/resources": print(json.dumps(lxcs())); sys.exit()
     if re.fullmatch(r"/nodes/\w+/lxc/\d+/interfaces", path): print("[]"); sys.exit()
+    sdn = load_sdn()
+    if sdn is not None:
+        if path == "/cluster/sdn/zones":
+            print(json.dumps(sdn.get("zones") or [])); sys.exit(0)
+        if path == "/cluster/sdn/vnets":
+            print(json.dumps(sdn.get("vnets") or [])); sys.exit(0)
+        msub = re.fullmatch(r"/cluster/sdn/vnets/([^/]+)/subnets", path)
+        if msub:
+            print(json.dumps((sdn.get("subnets") or {}).get(msub.group(1)) or [])); sys.exit(0)
     key = "pvesh " + " ".join(a)
     if key in fx: sys.stdout.write(fx[key]["out"]); sys.exit(fx[key]["rc"])
+    if path.startswith("/cluster/sdn/"):
+        print("[]"); sys.exit(0)
     sys.exit(f"fake pvesh: no answer for {key}")
+
+if a[0] == "set" and len(a) > 1 and a[1] == "/cluster/sdn":
+    print("null"); sys.exit(0)
+
+if a[0] == "delete" and len(a) > 1 and a[1].startswith("/cluster/sdn/"):
+    path = a[1]
+    sdn = load_sdn() or {"zones": [], "vnets": [], "subnets": {}}
+    mz = re.fullmatch(r"/cluster/sdn/zones/([^/]+)", path)
+    mv = re.fullmatch(r"/cluster/sdn/vnets/([^/]+)$", path)
+    ms = re.fullmatch(r"/cluster/sdn/vnets/([^/]+)/subnets/([^/]+)", path)
+    if mz:
+        sdn["zones"] = [z for z in (sdn.get("zones") or []) if z.get("zone") != mz.group(1)]
+    elif ms:
+        vnet, sid = ms.group(1), ms.group(2)
+        subs = (sdn.get("subnets") or {}).get(vnet) or []
+        sdn.setdefault("subnets", {})[vnet] = [x for x in subs if x.get("id") != sid and x.get("subnet") != sid]
+    elif mv:
+        sdn["vnets"] = [v for v in (sdn.get("vnets") or []) if v.get("vnet") != mv.group(1)]
+        if "subnets" in sdn:
+            sdn["subnets"].pop(mv.group(1), None)
+    save_sdn(sdn)
+    print("null"); sys.exit(0)
 m = re.fullmatch(r"/nodes/(\w+)/lxc/(\d+)/config", a[1]) if len(a) > 1 else None
 if a[0] == "set" and m and "--net0" in a:
     p = f"{PVE}/nodes/{m.group(1)}/lxc/{m.group(2)}.conf"; c = open(p).read()

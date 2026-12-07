@@ -20,4 +20,7 @@ all-view-firefox.js   ALL view against a running wall with headless Firefox: til
 check-wall.py         health-check a running dashboard: python3 tests/check-wall.py [host:port]
                       default is 127.0.0.1:8080
 
-doomwall-menu-box.sh  box test of proxmox/doomwall.sh (fake pvesh/pct/ssh; nothing real is touched)
+doomwall-menu-box.sh  box test of proxmox/doomwall.sh (fake pvesh/pct/ssh/systemctl/SDN; nothing real is touched).
+                      Covers the menu, add-more y/N, the YES gate, and full uninstall (containers, DOOM network,
+                      dashboard, game files, and doom-wall-backup-*/.bak/add-more-state; other guests, vmbr0, and
+                      other SDN zones must survive).

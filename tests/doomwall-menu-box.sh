@@ -44,7 +44,25 @@ done
 echo "name: some-vm" > "$DWT/pve/nodes/node1/qemu-server/100.conf"
 printf 'hostname: other-ct\n#running\n' > "$DWT/pve/nodes/node1/lxc/999.conf"
 echo "iface doomnet inet static" > "$DWT/netd/doomwall-gw"
-# dashboard unit so removal can optionally delete it
+echo "iface vmbr77 inet static" > "$DWT/netd/doomwall"
+echo "iface leftover" > "$DWT/doomwall-vmbr77.disabled"
+echo "iface vmbr0 inet static" > "$DWT/vmbr0-keep"
+echo "iface unrelated" > "$DWT/netd/unrelated-iface"
+# DOOM Wall backups (uninstall must delete these)
+mkdir -p "$DWT/doom-wall-backup-menu-test"
+echo keep > "$DWT/doom-wall-backup-menu-test/README.md"
+# a folder that must NOT be deleted (does not match doom-wall-backup-*)
+mkdir -p "$DWT/other-backup-keep"
+echo keep > "$DWT/other-backup-keep/README.md"
+echo keep > "$DWT/alpine-template-keep.tar.xz"
+for n in node2 node3 node4; do
+  mkdir -p "$DWT/remote/$n/doom-wall/proxmox"
+  echo "copied tree" > "$DWT/remote/$n/doom-wall/marker"
+done
+mkdir -p "$DWT/remote/node2/doom-wall-backup-old"
+echo keep > "$DWT/remote/node2/doom-wall-backup-old/README.md"
+# fake SDN: dwall + an unrelated zone that must survive
+python3 -c "import json,os; T=os.environ['DWT']; json.dump({'zones':[{'zone':'dwall','type':'vxlan'},{'zone':'otherzone','type':'vlan'}],'vnets':[{'vnet':'doomnet','zone':'dwall'},{'vnet':'othervnet','zone':'otherzone'}],'subnets':{'doomnet':[{'id':'dwall-10.77.0.0-16','subnet':'10.77.0.0/16','gateway':'10.77.0.1'}]}}, open(T+'/sdn.json','w'), indent=1); print('seeded fake SDN (dwall + otherzone)')"
 cp "$SRC/dashboard/doomwall-dashboard.service" "$DWT/systemd/doomwall-dashboard.service"
 
 tar -C "$SRC" -c proxmox dashboard container/bin container/alpine wads doomwall-setup.sh \
@@ -62,6 +80,7 @@ s=s.replace('BRIDGE="vmbr77"', 'BRIDGE="doomnet"')
 s=re.sub(r'^DASHBOARD_PORT=.*$', 'DASHBOARD_PORT="18081"', s, flags=re.M)
 p.write_text(s)
 PY
+echo "old conf" > "$DWT/root/proxmox/doomwall.conf.bak"
 
 python3 - <<'PY'
 import os
@@ -102,7 +121,17 @@ assert_untouched() {
   test -f "$DWT/pve/nodes/node1/qemu-server/100.conf" || { echo "FAIL: VM 100 was touched"; exit 1; }
   test -f "$DWT/pve/nodes/node1/lxc/999.conf" || { echo "FAIL: untagged CT 999 was deleted"; exit 1; }
   grep -q 'hostname: other-ct' "$DWT/pve/nodes/node1/lxc/999.conf"
-  test -f "$DWT/netd/doomwall-gw" || { echo "FAIL: network file was removed"; exit 1; }
+  test -f "$DWT/vmbr0-keep" || { echo "FAIL: vmbr0 keep file was removed"; exit 1; }
+  grep -q 'iface vmbr0' "$DWT/vmbr0-keep"
+  test -f "$DWT/netd/unrelated-iface" || { echo "FAIL: unrelated netd file was removed"; exit 1; }
+  test -f "$DWT/alpine-template-keep.tar.xz" || { echo "FAIL: alpine template was removed"; exit 1; }
+  test -d "$DWT/other-backup-keep" || { echo "FAIL: unrelated backup folder was removed"; exit 1; }
+}
+
+assert_sdn_other_survived() {
+  python3 -c "import json,os,sys; d=json.load(open(os.environ['DWT']+'/sdn.json')); z={x['zone'] for x in d.get('zones') or []}; v={x['vnet'] for x in d.get('vnets') or []}; assert 'otherzone' in z, z; assert 'othervnet' in v, v; gone=os.environ.get('expect_dwall_gone');
+print('SDN otherzone/othervnet survived');
+assert (not gone) or ('dwall' not in z and 'doomnet' not in v), (z,v)"
 }
 
 echo "======= menu text + quit ======="
@@ -111,9 +140,8 @@ printf '0\n' | ./doomwall.sh | tee "$DWT/menu.txt"
 grep -F "  1) First-time setup / build the wall" "$DWT/menu.txt"
 grep -F "  2) Status" "$DWT/menu.txt"
 grep -F "  3) Add more containers" "$DWT/menu.txt"
-grep -F "  4) Start a round" "$DWT/menu.txt"
-grep -F "  5) Restart dashboard" "$DWT/menu.txt"
-grep -F "  6) Removal" "$DWT/menu.txt"
+grep -F "  4) Restart dashboard" "$DWT/menu.txt"
+grep -F "  5) Removal" "$DWT/menu.txt"
 grep -F "  0) Quit" "$DWT/menu.txt"
 grep -q "Bye." "$DWT/menu.txt"
 
@@ -146,81 +174,70 @@ test -f "$DWT/pve/nodes/node2/lxc/1001.conf"
 test -f "$DWT/root/proxmox/add-more-state.json"
 assert_untouched
 
-echo "======= 4) Start a round (Endless, then LBS) ======="
-printf '4\n1\n0\n' | ./doomwall.sh | tee "$DWT/endless.txt"
-grep -q '"ok": true' "$DWT/endless.txt" || grep -q '"ok":true' "$DWT/endless.txt"
-printf '4\n2\n0\n' | ./doomwall.sh | tee "$DWT/lbs.txt"
-grep -q '"ok": true' "$DWT/lbs.txt" || grep -q '"ok":true' "$DWT/lbs.txt"
-
-echo "======= 6) Restart dashboard ======="
+echo "======= 4) Restart dashboard ======="
 : > "$DWT/log"
-printf '5\n0\n' | ./doomwall.sh | tee "$DWT/restart.txt"
+printf '4\n0\n' | ./doomwall.sh | tee "$DWT/restart.txt"
 grep -q "systemctl restart doomwall-dashboard" "$DWT/log"
 
 echo "======= 7a) remove-added: abort unless YES ======="
-printf '6\n1\nno\n0\n0\n' | ./doomwall.sh | tee "$DWT/undo-no.txt"
+printf '5\n3\nno\n0\n0\n' | ./doomwall.sh | tee "$DWT/undo-no.txt"
 grep -q "Cancelled. Nothing was deleted." "$DWT/undo-no.txt"
 test -f "$DWT/root/proxmox/add-more-state.json"
 # the two added CTs must still exist
 test -f "$DWT/pve/nodes/node2/lxc/1000.conf"
 assert_untouched
 
-printf '6\n1\nyes\n0\n0\n' | ./doomwall.sh | tee "$DWT/undo-yes-lc.txt"
+printf '5\n3\nyes\n0\n0\n' | ./doomwall.sh | tee "$DWT/undo-yes-lc.txt"
 grep -q "Cancelled. Nothing was deleted." "$DWT/undo-yes-lc.txt"
 test -f "$DWT/pve/nodes/node2/lxc/1000.conf"
 
 echo "======= 7a) remove-added: YES deletes only added ======="
-printf '6\n1\nYES\n0\n0\n' | ./doomwall.sh | tee "$DWT/undo-yes.txt"
+printf '5\n3\nYES\n0\n0\n' | ./doomwall.sh | tee "$DWT/undo-yes.txt"
 grep -q "Removed 2 added containers" "$DWT/undo-yes.txt" || grep -q "Removed " "$DWT/undo-yes.txt"
 test ! -e "$DWT/pve/nodes/node2/lxc/1000.conf"
 test ! -e "$DWT/pve/nodes/node2/lxc/1001.conf"
 test -f "$DWT/pve/nodes/node1/lxc/301.conf"
 assert_untouched
 
-echo "======= 7c) whole-wall dry-run (menu 3 and flag) ======="
-./doomwall.sh remove-all --dry-run | tee "$DWT/wipe-dry.txt"
+echo "======= 5c) full uninstall dry-run (menu 2 and flag) ======="
+./doomwall.sh uninstall --dry-run | tee "$DWT/wipe-dry.txt"
+grep -q "FULL UNINSTALL of the DOOM WALL" "$DWT/wipe-dry.txt"
 grep -q "Total: 300 containers tagged doomwall." "$DWT/wipe-dry.txt"
 grep -q "node1  (109 containers" "$DWT/wipe-dry.txt"
+grep -q "SDN zone dwall:" "$DWT/wipe-dry.txt"
+grep -q "DOOM Wall backups and leftover state" "$DWT/wipe-dry.txt"
+grep -q "doom-wall-backup-menu-test" "$DWT/wipe-dry.txt"
+grep -q "doomwall.conf.bak" "$DWT/wipe-dry.txt"
 grep -q "Dry run: nothing was deleted or changed." "$DWT/wipe-dry.txt"
 test -f "$DWT/pve/nodes/node1/lxc/301.conf"
+test -f "$DWT/netd/doomwall-gw"
+test -f "$DWT/systemd/doomwall-dashboard.service"
+test -d "$DWT/root"
+test -d "$DWT/doom-wall-backup-menu-test"
+test -f "$DWT/root/proxmox/doomwall.conf.bak"
+assert_untouched
+assert_sdn_other_survived
+
+printf '5\n2\n0\n0\n' | ./doomwall.sh | tee "$DWT/wipe-dry-menu.txt"
+grep -q "Dry run: nothing was deleted or changed." "$DWT/wipe-dry-menu.txt"
+test -f "$DWT/netd/doomwall-gw"
+test -d "$DWT/doom-wall-backup-menu-test"
 assert_untouched
 
-printf '6\n3\n0\n0\n' | ./doomwall.sh | tee "$DWT/wipe-dry-menu.txt"
-grep -q "Dry run: nothing was deleted or changed." "$DWT/wipe-dry-menu.txt"
-
-echo "======= 7b) whole-wall: yes / NO / empty abort ======="
-printf '6\n2\nn\nyes\n0\n0\n' | ./doomwall.sh | tee "$DWT/wipe-abort-yes.txt"
+echo "======= 5b) full uninstall: yes / NO abort ======="
+printf '5\n1\nyes\n0\n0\n' | ./doomwall.sh | tee "$DWT/wipe-abort-yes.txt"
 grep -q "Cancelled. Nothing was deleted." "$DWT/wipe-abort-yes.txt"
 test -f "$DWT/pve/nodes/node1/lxc/301.conf"
 test -f "$DWT/systemd/doomwall-dashboard.service"
+test -f "$DWT/netd/doomwall-gw"
+test -d "$DWT/root"
+test -d "$DWT/doom-wall-backup-menu-test"
+assert_untouched
 
-printf '6\n2\nn\nNO\n0\n0\n' | ./doomwall.sh | tee "$DWT/wipe-abort-no.txt"
+printf '5\n1\nNO\n0\n0\n' | ./doomwall.sh | tee "$DWT/wipe-abort-no.txt"
 grep -q "Cancelled. Nothing was deleted." "$DWT/wipe-abort-no.txt"
 test -f "$DWT/pve/nodes/node1/lxc/301.conf"
-
-echo "======= 7b) whole-wall YES, leave service ======="
-printf '6\n2\nn\nYES\n0\n0\n' | ./doomwall.sh | tee "$DWT/wipe-yes.txt"
-grep -q "Deleted 300 containers." "$DWT/wipe-yes.txt"
-grep -q "Network config (including vmbr0) was not changed." "$DWT/wipe-yes.txt"
-test ! -e "$DWT/pve/nodes/node1/lxc/301.conf"
-test ! -e "$DWT/pve/nodes/node2/lxc/497.conf"
-test ! -e "$DWT/pve/nodes/node3/lxc/428.conf"
-test ! -e "$DWT/pve/nodes/node4/lxc/406.conf"
-# leftover tagged CTs: none
-tagged=$(find "$DWT/pve/nodes" -path '*/lxc/*.conf' -exec grep -l '^tags:.*doomwall' {} \; || true)
-[ -z "$tagged" ]
-assert_untouched
-test -f "$DWT/systemd/doomwall-dashboard.service"
-
-echo "======= 7b) whole-wall YES, also remove service ======="
-# re-seed two tagged CTs and the unit (already there)
-printf 'tags: doomwall\n#running\n' > "$DWT/pve/nodes/node1/lxc/301.conf"
-printf 'tags: doomwall\n#running\n' > "$DWT/pve/nodes/node2/lxc/497.conf"
-printf '6\n2\ny\nYES\n0\n0\n' | ./doomwall.sh | tee "$DWT/wipe-svc.txt"
-test ! -e "$DWT/pve/nodes/node1/lxc/301.conf"
-test ! -e "$DWT/pve/nodes/node2/lxc/497.conf"
-test ! -e "$DWT/systemd/doomwall-dashboard.service"
-grep -q "systemctl disable --now doomwall-dashboard" "$DWT/log" || grep -q "disable --now doomwall-dashboard" "$DWT/log"
+test -d "$DWT/doom-wall-backup-menu-test"
 assert_untouched
 
 echo "======= setup passthrough dry-run (flag, no menu) ======="
@@ -232,6 +249,30 @@ echo "======= setup passthrough dry-run (flag, no menu) ======="
 # Direct check: doomwall-setup.sh is the entry the menu calls
 grep -q 'doomwall-setup.sh' "$DWT/root/proxmox/doomwall.sh"
 
+echo "======= 5a) full uninstall YES (last: deletes the game tree and backups) ======="
+printf '5\n1\nYES\n' | ./doomwall.sh | tee "$DWT/wipe-yes.txt"
+grep -q "Deleted 300 containers." "$DWT/wipe-yes.txt"
+grep -q "Uninstall finished." "$DWT/wipe-yes.txt"
+test ! -e "$DWT/pve/nodes/node1/lxc/301.conf"
+test ! -e "$DWT/pve/nodes/node2/lxc/497.conf"
+test ! -e "$DWT/pve/nodes/node3/lxc/428.conf"
+test ! -e "$DWT/pve/nodes/node4/lxc/406.conf"
+tagged=$(find "$DWT/pve/nodes" -path '*/lxc/*.conf' -exec grep -l '^tags:.*doomwall' {} \; || true)
+[ -z "$tagged" ]
+test ! -e "$DWT/netd/doomwall-gw"
+test ! -e "$DWT/netd/doomwall"
+test ! -e "$DWT/doomwall-vmbr77.disabled"
+test ! -e "$DWT/systemd/doomwall-dashboard.service"
+test ! -d "$DWT/root"
+test ! -d "$DWT/remote/node2/doom-wall"
+test ! -d "$DWT/remote/node3/doom-wall"
+test ! -d "$DWT/remote/node4/doom-wall"
+test ! -d "$DWT/doom-wall-backup-menu-test"
+test ! -d "$DWT/remote/node2/doom-wall-backup-old"
+assert_untouched
+expect_dwall_gone=1 assert_sdn_other_survived
+grep -q "systemctl disable --now doomwall-dashboard" "$DWT/log" || grep -q "disable --now doomwall-dashboard" "$DWT/log"
+
 echo
-echo "PASS  doomwall.sh menu on the box: all paths, YES gate, non-doomwall guests untouched"
+echo "PASS  doomwall.sh menu on the box: all paths, full uninstall, YES gate, guests/vmbr0/other SDN/unrelated backups/alpine template untouched"
 echo "logs: $DWT"
