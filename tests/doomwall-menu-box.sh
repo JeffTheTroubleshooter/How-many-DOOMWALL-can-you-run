@@ -1,5 +1,5 @@
 #!/bin/bash
-# Box-only test of proxmox/doomwall.sh with fake pvesh/pct/ssh/systemctl.
+# Box-only test of doomwall.sh (menu) with fake pvesh/pct/ssh/systemctl.
 # Nothing on a real cluster is touched. Never reaches 10.0.0.x.
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
@@ -56,7 +56,7 @@ mkdir -p "$DWT/other-backup-keep"
 echo keep > "$DWT/other-backup-keep/README.md"
 echo keep > "$DWT/alpine-template-keep.tar.xz"
 for n in node2 node3 node4; do
-  mkdir -p "$DWT/remote/$n/doom-wall/proxmox"
+  mkdir -p "$DWT/remote/$n/doom-wall/lib"
   echo "copied tree" > "$DWT/remote/$n/doom-wall/marker"
 done
 mkdir -p "$DWT/remote/node2/doom-wall-backup-old"
@@ -65,13 +65,13 @@ echo keep > "$DWT/remote/node2/doom-wall-backup-old/README.md"
 python3 -c "import json,os; T=os.environ['DWT']; json.dump({'zones':[{'zone':'dwall','type':'vxlan'},{'zone':'otherzone','type':'vlan'}],'vnets':[{'vnet':'doomnet','zone':'dwall'},{'vnet':'othervnet','zone':'otherzone'}],'subnets':{'doomnet':[{'id':'dwall-10.77.0.0-16','subnet':'10.77.0.0/16','gateway':'10.77.0.1'}]}}, open(T+'/sdn.json','w'), indent=1); print('seeded fake SDN (dwall + otherzone)')"
 cp "$SRC/dashboard/doomwall-dashboard.service" "$DWT/systemd/doomwall-dashboard.service"
 
-tar -C "$SRC" -c proxmox dashboard container/bin container/alpine wads doomwall-setup.sh \
+tar -C "$SRC" -c doomwall.sh uninstall.sh lib config dashboard container/bin container/alpine wads \
   | tar -C "$DWT/root" -x
-cp "$SRC/tests/mock-apply/doomwall.conf.live" "$DWT/root/proxmox/doomwall.conf"
+cp "$SRC/tests/mock-apply/doomwall.conf.live" "$DWT/root/config/doomwall.conf"
 python3 - <<'PY'
 from pathlib import Path
 import os, re
-p=Path(os.environ["DWT"])/"root/proxmox/doomwall.conf"
+p=Path(os.environ["DWT"])/"root/config/doomwall.conf"
 s=p.read_text()
 s=re.sub(r'^NODES=.*$', 'NODES="node1:301-405 node1:601-604 node4:406-427 node3:428-492 node2:497-600"', s, flags=re.M)
 if "NET_MTU" not in s:
@@ -80,7 +80,7 @@ s=s.replace('BRIDGE="vmbr77"', 'BRIDGE="doomnet"')
 s=re.sub(r'^DASHBOARD_PORT=.*$', 'DASHBOARD_PORT="18081"', s, flags=re.M)
 p.write_text(s)
 PY
-echo "old conf" > "$DWT/root/proxmox/doomwall.conf.bak"
+echo "old conf" > "$DWT/root/config/doomwall.conf.bak"
 
 python3 - <<'PY'
 import os
@@ -103,8 +103,8 @@ for node, ids in ranges.items():
 print(f"seeded {n} fake doomwall containers + CT 999 (untagged) + VM 100")
 PY
 
-cd "$DWT/root/proxmox"
-./make-dashboard-list.sh | tail -3
+cd "$DWT/root"
+lib/make-dashboard-list.sh | tail -3
 
 python3 "$DWT/root/dashboard/server.py" --port 18081 --list "$DWT/root/dashboard/containers.json" \
   >"$DWT/dashboard.log" 2>&1 &
@@ -171,7 +171,7 @@ grep -q "Now running" "$DWT/add-yes.txt"
 # two new IDs exist somewhere (first free after the wall is 605, 606)
 test -f "$DWT/pve/nodes/node2/lxc/1000.conf"
 test -f "$DWT/pve/nodes/node2/lxc/1001.conf"
-test -f "$DWT/root/proxmox/add-more-state.json"
+test -f "$DWT/root/config/add-more-state.json"
 assert_untouched
 
 echo "======= 4) Restart dashboard ======="
@@ -182,7 +182,7 @@ grep -q "systemctl restart doomwall-dashboard" "$DWT/log"
 echo "======= 7a) remove-added: abort unless YES ======="
 printf '5\n3\nno\n0\n0\n' | ./doomwall.sh | tee "$DWT/undo-no.txt"
 grep -q "Cancelled. Nothing was deleted." "$DWT/undo-no.txt"
-test -f "$DWT/root/proxmox/add-more-state.json"
+test -f "$DWT/root/config/add-more-state.json"
 # the two added CTs must still exist
 test -f "$DWT/pve/nodes/node2/lxc/1000.conf"
 assert_untouched
@@ -215,7 +215,7 @@ test -f "$DWT/netd/doomwall-gw"
 test -f "$DWT/systemd/doomwall-dashboard.service"
 test -d "$DWT/root"
 test -d "$DWT/doom-wall-backup-menu-test"
-test -f "$DWT/root/proxmox/doomwall.conf.bak"
+test -f "$DWT/root/config/doomwall.conf.bak"
 assert_untouched
 assert_sdn_other_survived
 
@@ -242,13 +242,14 @@ test -d "$DWT/doom-wall-backup-menu-test"
 assert_untouched
 
 echo "======= setup passthrough dry-run (flag, no menu) ======="
-# setup.py needs the fixture as --mock; our wrapper just calls doomwall-setup.sh.
+# setup.py needs the fixture as --mock; the menu just calls lib/setup.py.
 # Don't run the real apply. A --dry-run --count with --mock is enough if we invoke setup.py
 # the way the menu would... the wrapper doesn't inject --mock. Skip live detect.
 # Confirm the menu/flag path at least execs the setup script with args:
 ./doomwall.sh setup --help >/dev/null 2>&1 || true
-# Direct check: doomwall-setup.sh is the entry the menu calls
-grep -q 'doomwall-setup.sh' "$DWT/root/proxmox/doomwall.sh"
+# Direct check: lib/setup.py is the entry the menu calls, and removal goes through uninstall.sh
+grep -q 'lib/setup.py\|HERE/setup.py' "$DWT/root/doomwall.sh"
+grep -q 'ROOT/uninstall.sh' "$DWT/root/doomwall.sh"
 
 echo "======= 5a) full uninstall YES (last: deletes the game tree and backups) ======="
 printf '5\n1\nYES\n' | ./doomwall.sh | tee "$DWT/wipe-yes.txt"

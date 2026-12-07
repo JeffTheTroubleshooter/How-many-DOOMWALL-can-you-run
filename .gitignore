@@ -10,7 +10,6 @@ wads/*.wad
 wads/*.zip
 # generated on the Proxmox node (contains your container IPs)
 dashboard/containers.json
-proxmox/doomwall.conf.bak
 # test screenshots (large)
 screens/
 # secrets never belong here
@@ -20,4 +19,8 @@ id_*
 .env
 dashboard/round.json
 tests/fixtures/
-proxmox/add-more-state.json
+# your own settings and state (start from config/doomwall.conf.example)
+config/doomwall.conf
+config/doomwall.conf.bak
+config/add-more-state.json
+logs/

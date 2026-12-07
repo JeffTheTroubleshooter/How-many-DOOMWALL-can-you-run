@@ -1,5 +1,5 @@
 #!/bin/bash
-# Interactive menu for the DOOM WALL. Run as root on a Proxmox node:
+# The only thing you need to run. Interactive menu for the DOOM WALL; run as root on a Proxmox node:
 #   ./doomwall.sh
 #
 # Optional non-interactive shortcuts (same actions as the numbered menu):
@@ -12,7 +12,7 @@
 #   ./doomwall.sh --help
 #
 # It never touches a non-doomwall guest or vmbr0 / the cluster network.
-source "$(dirname "$0")/common.sh"
+source "$(dirname "$0")/lib/common.sh"   # sets HERE (lib/) and ROOT (this folder)
 
 trap 'echo; echo "Interrupted. Nothing extra was changed."; exit 130' INT
 
@@ -51,16 +51,16 @@ dashboard_url() {
 
 do_setup() {
   echo
-  echo "Starting first-time setup (doomwall-setup.sh)."
+  echo "Starting first-time setup."
   echo "It will look at the cluster, ask how many containers, and require YES before changing anything."
   echo "vmbr0 is never changed."
   echo
-  "$ROOT/doomwall-setup.sh" "$@"
+  python3 "$HERE/setup.py" "$@"
 }
 
 do_status() {
   echo
-  "$HERE/scale.sh" --status || true
+  "$HERE/status.sh" || true
   echo
   echo "Dashboard: $(dashboard_url)"
   echo "Service:   doomwall-dashboard  (systemd)"
@@ -117,16 +117,16 @@ do_remove_added() {
 }
 
 # ---- full uninstall --------------------------------------------------------
-# One implementation only: the standalone doomwall-uninstall.sh (works without this folder,
+# One implementation only: the standalone uninstall.sh in this folder (works without the rest,
 # so it can also be copied to /root and run on its own). It shows the plan, asks for YES,
 # destroys every doomwall container on every node, VERIFIES none are left (and stops if any
 # are), then removes the network, dashboard service, backups, and the game folders.
 do_uninstall() {
   local dry=${1:-0} rc=0
   if [ "$dry" = 1 ]; then
-    DOOMWALL_TREE="$ROOT" bash "$HERE/doomwall-uninstall.sh" --dry-run || rc=$?
+    DOOMWALL_TREE="$ROOT" bash "$ROOT/uninstall.sh" --dry-run || rc=$?
   else
-    DOOMWALL_TREE="$ROOT" bash "$HERE/doomwall-uninstall.sh" || rc=$?
+    DOOMWALL_TREE="$ROOT" bash "$ROOT/uninstall.sh" || rc=$?
     # After a finished uninstall this folder is gone: leave the menu.
     [ -d "$ROOT" ] || exit "$rc"
   fi

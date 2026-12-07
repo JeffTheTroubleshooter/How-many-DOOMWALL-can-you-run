@@ -1,3 +1,5 @@
+> Build log from the 300-wall run. Dec 7 reorganization: scripts now live in `lib/`, settings in `config/`; `scale.sh`, `new-round.sh` and the start/stop/destroy helpers were removed (use the dashboard START ROUND and `uninstall.sh`).
+
 # DOOM WALL – video fact sheet
 
 Plain-language notes for the YouTube video. **Measured** = a number I actually recorded.
@@ -87,7 +89,7 @@ Plain reading: on the default setting a robot dies about once every 2 minutes; o
 
 ## 7. New: difficulty and death = SIGNAL LOST
 
-- **Difficulty** is one setting, `DIFFICULTY` in `proxmox/doomwall.conf`: 1 Easy, 2 Medium, 3 Hurt Me Plenty, **4 Ultra-Violence (default)**, 5 Nightmare (monsters are faster and come back to life, so the wall dies much faster).
+- **Difficulty** is one setting, `DIFFICULTY` in `config/doomwall.conf`: 1 Easy, 2 Medium, 3 Hurt Me Plenty, **4 Ultra-Violence (default)**, 5 Nightmare (monsters are faster and come back to life, so the wall dies much faster).
 - When a robot **dies**, its tile turns into static with **SIGNAL LOST · ☠ DEAD · DEATHS n**. ID and IP stay visible.
 - In **Last Bot Standing**, dead bots stay **SIGNAL LOST** until the next **START ROUND**.
 - In **Endless**, a dead bot reboots after about **12 seconds** and is back in the fight. The wall never ends.
@@ -101,7 +103,7 @@ Plain reading: on the default setting a robot dies about once every 2 minutes; o
 
 **The idea:** 300 bots, hardest difficulty, **nobody respawns**. The wall goes dark one tile at a time. The last bot alive gets a gold **WINNER** banner with its container ID and IP.
 
-**Settings** (in `proxmox/doomwall.conf`, then run `./update-containers.sh` on each node that has containers):
+**Settings** (in `config/doomwall.conf`, then run `lib/update-containers.sh` on each node that has containers):
 - `DIFFICULTY="5"` (Nightmare) – or `"4"` for a longer round
 - For Last Bot Standing, dead bots stay dead until the next START ROUND. For an always-on wall, pick **Endless** in the same START ROUND dialog (or `./new-round.sh --endless`).
 
@@ -120,7 +122,7 @@ Plain reading: on the default setting a robot dies about once every 2 minutes; o
 
 ## 7c. New: one-step setup script + live cluster resource bar
 
-**`doomwall-setup.sh`** (run on any node): looks at the cluster, asks "how many?",
+**`doomwall.sh` (menu option 1, lib/setup.py)** (run on any node): looks at the cluster, asks "how many?",
 does the math, prints FITS / TIGHT / DOES NOT FIT per node, shows the plan, and
 only after you type YES builds the private network across all nodes (Proxmox
 SDN VXLAN, `doomnet` 10.77.0.0/16, vmbr0 untouched), the containers and the
@@ -153,7 +155,7 @@ Great shot: watch the CPU bar climb as containers start.
 
 ## 7d. THE 300 RUN (real, Dec 1 2026, about 17:33-18:14 AST)
 
-* `./doomwall-setup.sh --count 300` built the cross-node network (all 4 nodes stayed reachable:
+* `./doomwall.sh setup --count 300` built the cross-node network (all 4 nodes stayed reachable:
   SSH + web UI checked right after the network change), then created containers in rounds of
   20 per node, all nodes at once, watching RAM / swap / out-of-memory after every round. ~40 minutes.
 * Result: **300 / 300 running and answering**, 0 failed creates, 0 swap used, no out-of-memory.
@@ -195,7 +197,7 @@ Most of the last bots died in the first 30–40 seconds of sudden death. The gol
 
 ## 7f. Filming the climb (1 → 10 → 50 → 100 → 200 → 300)
 
-The containers are already built. Between shots, on the dashboard node in `/root/doom-wall/proxmox`, run one command so exactly N games are running. It only starts or stops containers tagged `doomwall`. Nothing is created or deleted, and other guests are never touched.
+The containers are already built. Between shots, on the dashboard node in `/root/doom-wall`, run one command so exactly N games are running. It only starts or stops containers tagged `doomwall`. Nothing is created or deleted, and other guests are never touched.
 
 ```
 ./scale.sh 1
@@ -251,7 +253,7 @@ It creates 50 new doomwall containers (same template, tag, network, and game), s
 10. **The crash story:** 20 seconds, with the 13 crashes in 3 minutes.
 11. **Finale:** destroy command, type YES, wall goes dark.
 
-## 10. Commands to have ready (on the dashboard node, in `/root/doom-wall/proxmox`)
+## 10. Commands to have ready (on the dashboard node, in `/root/doom-wall`)
 
 - `./make-dashboard-list.sh` – refresh the list the page reads
 - `./new-round.sh` / `./new-round.sh --wait` – start a Last Bot Standing round (same as the START ROUND button), optionally wait and print the winner. `--lbs` is a harmless alias.
@@ -259,9 +261,9 @@ It creates 50 new doomwall containers (same template, tag, network, and game), s
 - `./new-round.sh --status` – show the current round
 - `./scale.sh N` – run exactly N doomwall games, same split as the planner; `./scale.sh` shows the count
 - `./add-more.sh 50` / `./add-more.sh --dry-run 50` – create 50 more and grow the live wall; `--remove-added` undoes only those (type YES)
-- `./update-containers.sh` – push a new program/settings (difficulty) into this node's running containers
+- `lib/update-containers.sh` – push a new program/settings (difficulty) into this node's running containers
 - `./stop-containers.sh` / `./start-containers.sh`
 - `./destroy-containers.sh` – asks you to type YES
-- `cd /root/doom-wall && ./doomwall-setup.sh --dry-run` – the plan for N containers, changes nothing
+- `cd /root/doom-wall && ./doomwall.sh setup --dry-run` – the plan for N containers, changes nothing
 - Dashboard: **http://<dashboard-node>:8080** (service `doomwall-dashboard`)
 - Health check: `python3 /root/doom-wall/tests/check-wall.py`

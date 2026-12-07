@@ -1,10 +1,10 @@
 #!/bin/bash
 # Try the whole DOOM WALL on ONE ordinary Linux computer - no Proxmox needed.
-#   ./test-local.sh        -> 12 games
-#   ./test-local.sh 6      -> 6 games
-#   ./test-local.sh stop   -> stop everything
+#   tests/test-local.sh        -> 12 games
+#   tests/test-local.sh 6      -> 6 games
+#   tests/test-local.sh stop   -> stop everything
 # Then open http://localhost:8080 in a browser.
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.." || exit 1
 DIR=$PWD; RUN=$DIR/.local-test; mkdir -p "$RUN"
 stop() {
   if [ -f "$RUN/pids" ]; then
@@ -37,4 +37,4 @@ echo $! >> "$RUN/pids"
 sleep 1
 echo "Started $N DOOM games and the dashboard."
 echo "Open:  http://localhost:${PORT:-8080}"
-echo "Stop:  ./test-local.sh stop"
+echo "Stop:  tests/test-local.sh stop"

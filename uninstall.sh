@@ -3,8 +3,8 @@
 # works when the game folder, dashboard, or network are already gone (safe to re-run).
 # Run as root on any Proxmox node of the cluster:
 #
-#   ./doomwall-uninstall.sh --dry-run     show exactly what would be removed, change nothing
-#   ./doomwall-uninstall.sh               show the same list, then ask you to type YES
+#   ./uninstall.sh --dry-run     show exactly what would be removed, change nothing
+#   ./uninstall.sh               show the same list, then ask you to type YES
 #
 # What it removes, in this order (it stops if a step fails; nothing later runs):
 #   1. every container tagged "doomwall", on every node (stop, then destroy --purge)

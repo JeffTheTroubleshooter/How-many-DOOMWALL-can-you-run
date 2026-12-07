@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""DOOM WALL one-stop setup for a Proxmox cluster.  Run through ../doomwall-setup.sh (as root on any node).
+"""DOOM WALL one-stop setup for a Proxmox cluster.  Started from the menu (../doomwall.sh, option 1); can also be run directly as root on any node.
 
-  doomwall-setup.sh                    interactive: detect, ask, calculate, confirm (type YES), apply
-  doomwall-setup.sh --dry-run          detect + calculate + show the plan; changes NOTHING
-  doomwall-setup.sh --dry-run --count 300 --difficulty 5
-  doomwall-setup.sh --uninstall        remove ONLY doomwall containers + the doomwall network (type YES)
+  setup.py                    interactive: detect, ask, calculate, confirm (type YES), apply
+  setup.py --dry-run          detect + calculate + show the plan; changes NOTHING
+  setup.py --dry-run --count 300 --difficulty 5
+  (to remove everything use ../uninstall.sh)
 
 Testing helpers: --record FILE (save every read-only answer), --mock FILE (replay them; changes are only printed).
 """
@@ -228,8 +228,9 @@ def show_plan(info, count, caps, split, have, ranges, difficulty):
 
 # ---------------------------------------------------------------- apply
 def write_conf(R, ranges, difficulty, storage_by_node):
-    p = os.path.join(HERE, "doomwall.conf")
-    lines = open(p).read().splitlines()
+    p = os.path.join(ROOT, "config", "doomwall.conf")
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    lines = open(p if os.path.exists(p) else p + ".example").read().splitlines()
     want = {"NODES": " ".join(f"{k}:{a}-{b}" for k, (a, b) in ranges.items()), "BRIDGE": VNET, "NET_MODE": "static",
             "STATIC_START": IP_START, "STATIC_CIDR": "16", "STATIC_GATEWAY": GW, "DIFFICULTY": str(difficulty),
             "RESPAWN_AFTER": "0", "DISK_GB": str(DISK_ALLOC_GB), "MEMORY_MB": str(RAM_LIMIT_MB), "NET_MTU": "1450"}
@@ -272,7 +273,7 @@ def setup_network(R, info, dash_node):
     # retire the old vmbr77 (same 10.77.0.1 address) BEFORE giving the dashboard node its address on doomnet
     R.change(f"if [ -e {NETD}/doomwall ]; then ifdown vmbr77; mv {NETD}/doomwall {NETD}/../doomwall-vmbr77.disabled; fi",
              "old single-node test bridge (only DOOM WALL containers used it)")
-    stanza = f"# DOOM WALL: dashboard address on the private SDN switch. Remove with doomwall-setup.sh --uninstall\niface {VNET} inet static\n\taddress {GW}/16\n"
+    stanza = f"# DOOM WALL: dashboard address on the private SDN switch. Removed by uninstall.sh\niface {VNET} inet static\n\taddress {GW}/16\n"
     R.change(f"printf {shlex.quote(stanza)} > {GW_FILE}", f"on {dash_node} only; ifupdown2 merges it into the SDN bridge")
     R.change(f"ifreload -a; ip -br a show {VNET} | grep -q '{GW}/' || ip addr add {GW}/16 dev {VNET}; ip -br a show {VNET}",
              f"apply on {dash_node} only (config was checked to match the running network in step 2)")
@@ -339,7 +340,7 @@ def create_and_update(R, info, ranges, dash_node, split):
             rnd += 1
             def run(n):
                 k = min(split[n["name"]], done[n["name"]] + BATCH)
-                cmd = f"{HERE}/create-containers.sh {k}" if n["local"] else " ".join(ssh_cmd(n["name"], n["ip"], f"/root/doom-wall/proxmox/create-containers.sh {k}"))
+                cmd = f"{HERE}/create-containers.sh {k}" if n["local"] else " ".join(ssh_cmd(n["name"], n["ip"], f"/root/doom-wall/lib/create-containers.sh {k}"))
                 with open(os.path.join(ROOT, "logs", f"create-{n['name']}.log"), "a") as lf:
                     rc = subprocess.run(cmd, shell=True, stdout=lf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL).returncode
                 return n["name"], k, rc
@@ -364,7 +365,7 @@ def create_and_update(R, info, ranges, dash_node, split):
     for n in info["nodes"]:
         ids = " ".join(str(v) for v, g in sorted(info["ours"].items()) if g["node"] == n["name"])
         if not (n["online"] and ids): continue
-        cmd = f"{HERE}/update-containers.sh {ids}" if n["local"] else " ".join(ssh_cmd(n["name"], n["ip"], f"/root/doom-wall/proxmox/update-containers.sh {ids}"))
+        cmd = f"{HERE}/update-containers.sh {ids}" if n["local"] else " ".join(ssh_cmd(n["name"], n["ip"], f"/root/doom-wall/lib/update-containers.sh {ids}"))
         R.change(cmd, f"push the current difficulty into the DOOM containers that already existed on {n['name']}")
 
 
@@ -375,29 +376,6 @@ def dashboard(R):
     if not os.path.exists(unit):
         R.change(f"cp {ROOT}/dashboard/doomwall-dashboard.service {unit} && systemctl daemon-reload && systemctl enable doomwall-dashboard", "start on boot")
     R.change("systemctl restart doomwall-dashboard", "")
-
-
-def uninstall(R, info):
-    print("== UNINSTALL: only DOOM WALL containers and the DOOM WALL network ==")
-    for v, g in sorted(info["ours"].items()): print(f"   CT {v} on {g['node']} ({g.get('status')})")
-    print(f"   SDN zone '{ZONE}' / vnet '{VNET}' (if present), {GW_FILE}, /etc/network/interfaces.d/doomwall (vmbr77)")
-    others = sorted(v for v in info["guests"] if v not in info["ours"])
-    print(f"   NOT touched: {others or 'no other guests'}")
-    if not R.dry and input("Type YES to remove all of the above: ").strip() != "YES":
-        print("Cancelled. Nothing changed."); return
-    for v, g in sorted(info["ours"].items()):
-        if g.get("status") == "running": R.change(["pvesh", "create", f"/nodes/{g['node']}/lxc/{v}/status/stop"])
-    for v, g in sorted(info["ours"].items()):
-        R.change(["pvesh", "delete", f"/nodes/{g['node']}/lxc/{v}", "--purge", "1"])
-    if any(v["vnet"] == VNET for v in info["vnets"]):
-        R.change(["pvesh", "delete", f"/cluster/sdn/vnets/{VNET}/subnets/{SUBNET.replace('/', '-').replace('10.77.0.0', ZONE + '-10.77.0.0')}"], "subnet id is <zone>-<net>-<mask>")
-        R.change(["pvesh", "delete", f"/cluster/sdn/vnets/{VNET}"])
-    R.change(f"if [ -e {GW_FILE} ]; then rm -f {GW_FILE} && ifreload -a; fi", "remove the dashboard address on doomnet (this node only)")
-    if any(z["zone"] == ZONE for z in info["zones"]):
-        R.change(["pvesh", "delete", f"/cluster/sdn/zones/{ZONE}"])
-        R.change(["pvesh", "set", "/cluster/sdn"], "apply: removes the doomwall switch from every node")
-    R.change(f"test -e {NETD}/doomwall && (ifdown vmbr77; rm -f {NETD}/doomwall) || true", "old single-node bridge")
-    R.change("systemctl disable --now doomwall-dashboard || true")
 
 
 def ask(prompt, default, conv=str, ok=lambda v: True):
@@ -414,15 +392,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true"); ap.add_argument("--count", type=int)
     ap.add_argument("--difficulty", type=int); ap.add_argument("--respawn", type=int, help=argparse.SUPPRESS)  # ignored; rounds never respawn
-    ap.add_argument("--uninstall", action="store_true"); ap.add_argument("--yes-i-typed-it", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--mock"); ap.add_argument("--record"); ap.add_argument("--mock-apply", action="store_true")
     a = ap.parse_args()
     R = Runner(a.dry_run, a.mock, a.record, a.mock_apply)
     if R.mock is None and os.geteuid() != 0: sys.exit("Run as root on a Proxmox node.")
     print("DOOM WALL setup" + ("   *** DRY RUN: nothing will be changed ***" if R.dry else ""))
     info = detect(R)
-    if a.uninstall:
-        uninstall(R, info); R.save(); return
     net_ok = check_ssh(R, info)
     interactive = sys.stdin.isatty() and a.count is None
     caps0 = {n["name"]: capacity(n) for n in info["nodes"] if n["online"]}

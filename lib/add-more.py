@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Add N more DOOM WALL containers, or remove the ones this script added.
 
-  ./add-more.sh 50
-  ./add-more.sh --dry-run 50
-  ./add-more.sh --remove-added     # asks you to type YES; only IDs recorded in add-more-state.json
+  lib/add-more.sh 50
+  lib/add-more.sh --dry-run 50
+  lib/add-more.sh --remove-added     # asks you to type YES; only IDs recorded in add-more-state.json
 """
 import json, os, re, shlex, shutil, subprocess, sys, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -12,8 +12,8 @@ from datetime import datetime
 HERE = os.environ.get("HERE") or os.path.dirname(os.path.abspath(__file__))
 ROOT = os.environ.get("ROOT") or os.path.dirname(HERE)
 DW = os.environ.get("DW") or f"python3 {HERE}/dw.py"
-STATE_PATH = os.path.join(HERE, "add-more-state.json")
-CONF_PATH = os.path.join(HERE, "doomwall.conf")
+STATE_PATH = os.path.join(ROOT, "config", "add-more-state.json")
+CONF_PATH = os.path.join(ROOT, "config", "doomwall.conf")
 PVE = os.environ.get("DOOMWALL_PVE", "/etc/pve")
 
 # Same measured numbers the planner uses (see setup.py / VIDEO-NOTES).
@@ -604,9 +604,9 @@ def undo():
 # --------------------------------------------------------------------------- main
 def usage():
     print("""Usage:
-  ./add-more.sh 50                 create 50 more DOOM containers, start them, add them to the wall
-  ./add-more.sh --dry-run 50       show the plan only (which node, which IDs, estimated CPU and RAM)
-  ./add-more.sh --remove-added     delete ONLY the containers this script created (type YES)
+  lib/add-more.sh 50                 create 50 more DOOM containers, start them, add them to the wall
+  lib/add-more.sh --dry-run 50       show the plan only (which node, which IDs, estimated CPU and RAM)
+  lib/add-more.sh --remove-added     delete ONLY the containers this script created (type YES)
 
 Run as root on a Proxmox node (the dashboard node is fine). It never touches a
 non-doomwall guest or vmbr0. New IDs are the first free numbers after the ones
@@ -614,7 +614,7 @@ already on the cluster. Placement uses the planner's measured per-game CPU and
 an 85% CPU cap, and prefers nodes with RAM headroom (typically the big box
 first, then the dashboard node). Nodes already at the cap are skipped.
 
-On camera: start Endless first, then run  ./add-more.sh 50
+On camera: start Endless first, then run  lib/add-more.sh 50
 The dashboard list updates itself; open tabs pick up the new tiles without a reload.
 """)
 
@@ -657,7 +657,7 @@ def main():
         sys.exit(0 if adding == want else 1)
     if adding != want:
         print(f"\nRefusing to start: only {adding} of {want} fit under the 85% CPU / RAM cap.")
-        print("Run ./add-more.sh --dry-run %d  to see the plan, or pick a smaller number." % want)
+        print("Run lib/add-more.sh --dry-run %d  to see the plan, or pick a smaller number." % want)
         sys.exit(1)
     made, old_nodes, _ = apply_creates(info, pl, dry=False)
     st = load_state()

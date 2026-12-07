@@ -1,7 +1,7 @@
 #!/bin/bash
 # Creates the DOOM containers on THIS Proxmox node (or on every node with "all").
 #
-#   ./create-containers.sh            all containers for this node (its range in doomwall.conf)
+#   ./create-containers.sh            all containers for this node (its range in config/doomwall.conf)
 #   ./create-containers.sh 5          only the first 5 (good first test)
 #   ./create-containers.sh all        every node in the cluster (copies this folder to the other nodes)
 #   ./create-containers.sh all 5      first 5 on every node
@@ -23,7 +23,7 @@ if [ "$1" = "all" ]; then
       tar -C "$ROOT" -cz --exclude=./vendor --exclude=./container/objs --exclude=./.local-test --exclude=./screens --exclude=./package --exclude=./dashboard/containers.json . \
         | node_ssh "$node" "$ip" 'mkdir -p /root/doom-wall && tar -C /root/doom-wall -xz' \
         || { echo "!! could not copy to $node"; continue; }
-      node_ssh "$node" "$ip" "/root/doom-wall/proxmox/create-containers.sh $COUNT" || echo "!! $node had problems"
+      node_ssh "$node" "$ip" "/root/doom-wall/lib/create-containers.sh $COUNT" || echo "!! $node had problems"
     fi
   done
   echo; echo "All nodes done. Next: ./make-dashboard-list.sh"
@@ -31,7 +31,8 @@ if [ "$1" = "all" ]; then
 fi
 
 NODE=$($DW local-node)
-IDS=($($DW ids "$NODE")) || exit 1
+IDSTXT=$($DW ids "$NODE") || exit 1
+read -r -a IDS <<<"$IDSTXT"
 COUNT=${1:-${#IDS[@]}}
 [[ "$COUNT" =~ ^[0-9]+$ ]] || die "the number of containers must be a number"
 [ "$COUNT" -gt ${#IDS[@]} ] && COUNT=${#IDS[@]}
@@ -71,7 +72,7 @@ for id in "${WANTED[@]}"; do
      --tags doomwall --description "DOOM WALL game container - created by doom-wall scripts" \
      --onboot 1 >/dev/null || { echo "!! pct create $id failed"; continue; }
   pct start $id || { echo "!! could not start $id"; continue; }
-  for i in $(seq 1 30); do pct exec $id -- true 2>/dev/null && break; sleep 1; done
+  for _ in $(seq 1 30); do pct exec $id -- true 2>/dev/null && break; sleep 1; done
   pct exec $id -- mkdir -p /opt/doomwall /usr/local/bin /etc/conf.d
   pct push $id "$BIN" /usr/local/bin/doomwall --perms 0755
   pct push $id "$WADFILE" /opt/doomwall/game.wad --perms 0644

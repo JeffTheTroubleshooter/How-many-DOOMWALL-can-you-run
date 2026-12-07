@@ -1,9 +1,9 @@
 #!/bin/bash
-# Box-only test of proxmox/doomwall-uninstall.sh (fake pvesh/pct/ssh/systemctl). Never reaches 10.0.0.x.
+# Box-only test of uninstall.sh (fake pvesh/pct/ssh/systemctl). Never reaches 10.0.0.x.
 # Reproduces the real bug: the first uninstall used plain "ssh" inside "while read" loops, which swallowed the
 # loop's input, so only the first remote container was destroyed and 299 were left. Old code must FAIL here;
 # the new script must remove every tagged container on every node.
-#   tests/old-buggy/doomwall-7e50d15.sh is the exact buggy script from commit 7e50d15.
+#   tests/old-buggy/ holds the exact buggy script from commit 7e50d15 (old proxmox/ layout).
 set -uo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 export DWT; DWT=$(mktemp -d /tmp/dw-uninst.XXXX)
@@ -16,14 +16,14 @@ echo "test folder: $DWT"
 fail() { echo "FAIL: $*"; exit 1; }
 python3 "$SRC/tests/make-example-cluster.py" "$DWT/fx" >/dev/null
 STAND=$DWT/standalone/doomwall-uninstall.sh   # runs from OUTSIDE the game folder, like /root/doomwall-uninstall.sh
-mkdir -p "$DWT/standalone"; cp "$SRC/proxmox/doomwall-uninstall.sh" "$STAND"
+mkdir -p "$DWT/standalone"; cp "$SRC/uninstall.sh" "$STAND"
 
 ntagged() { grep -l '^tags: doomwall' "$DWT"/pve/nodes/*/lxc/*.conf 2>/dev/null | wc -l; }
 ntagged_on() { grep -l '^tags: doomwall' "$DWT"/pve/nodes/"$1"/lxc/*.conf 2>/dev/null | wc -l; }
 
 seed() {   # fresh fake cluster state
   rm -rf "$DWT/pve" "$DWT/netd" "$DWT/systemd" "$DWT/root" "$DWT/remote" "$DWT/sysnet" "$DWT"/doom-wall-backup-* "$DWT/log" "$DWT/sdn.json" "$DWT/vmbr0-keep" "$DWT/other-backup-keep"
-  mkdir -p "$DWT/netd" "$DWT/systemd" "$DWT/root/proxmox" "$DWT/sysnet/doomnet/brif" "$DWT/sysnet/vmbr0"
+  mkdir -p "$DWT/netd" "$DWT/systemd" "$DWT/root/config" "$DWT/sysnet/doomnet/brif" "$DWT/sysnet/vmbr0"
   for n in node1 node2 node3 node4; do mkdir -p "$DWT/pve/nodes/$n/lxc" "$DWT/pve/nodes/$n/qemu-server"; done
   echo "name: some-vm" > "$DWT/pve/nodes/node1/qemu-server/100.conf"
   printf 'hostname: other-ct\n#running\n' > "$DWT/pve/nodes/node1/lxc/999.conf"
@@ -43,8 +43,8 @@ PY
   echo "iface vmbr0 inet static" > "$DWT/vmbr0-keep"; echo "iface unrelated" > "$DWT/netd/unrelated-iface"
   mkdir -p "$DWT/doom-wall-backup-x" "$DWT/other-backup-keep"; echo b > "$DWT/doom-wall-backup-x/f"; echo keep > "$DWT/other-backup-keep/f"
   echo keep > "$DWT/alpine-template-keep.tar.xz"
-  echo "conf" > "$DWT/root/proxmox/doomwall.conf"; echo old > "$DWT/root/proxmox/doomwall.conf.bak"; echo m > "$DWT/root/marker"
-  for n in node2 node3 node4; do mkdir -p "$DWT/remote/$n/doom-wall/proxmox"; echo t > "$DWT/remote/$n/doom-wall/marker"; done
+  echo "conf" > "$DWT/root/config/doomwall.conf"; echo old > "$DWT/root/config/doomwall.conf.bak"; echo m > "$DWT/root/marker"
+  for n in node2 node3 node4; do mkdir -p "$DWT/remote/$n/doom-wall/lib"; echo t > "$DWT/remote/$n/doom-wall/marker"; done
   mkdir -p "$DWT/remote/node2/doom-wall-backup-old"
   cp "$SRC/dashboard/doomwall-dashboard.service" "$DWT/systemd/doomwall-dashboard.service"
   python3 -c "import json,os; T=os.environ['DWT']; json.dump({'zones':[{'zone':'dwall','type':'vxlan'},{'zone':'otherzone','type':'vlan'}],'vnets':[{'vnet':'doomnet','zone':'dwall'},{'vnet':'othervnet','zone':'otherzone'}],'subnets':{'doomnet':[{'id':'dwall-10.77.0.0-16','subnet':'10.77.0.0/16','gateway':'10.77.0.1'}]}}, open(T+'/sdn.json','w'))"
@@ -70,8 +70,8 @@ echo "ok: plain ssh in a while-read loop handled 1 of 4 items; ssh -n handled 4 
 
 echo; echo "======= B) OLD uninstall (7e50d15, vendored in tests/old-buggy) on the same cluster: must LEAVE containers behind (the bug) ======="
 seed
-tar -C "$SRC" -c proxmox dashboard container/bin container/alpine wads doomwall-setup.sh 2>/dev/null | tar -C "$DWT/root" -x
-cp "$SRC/tests/old-buggy/doomwall-7e50d15.sh" "$DWT/root/proxmox/doomwall.sh"     # the exact buggy script Jeffrey ran
+# the OLD layout (proxmox/ folder) with the exact buggy script Jeffrey ran, plus the two helpers it needs
+mkdir -p "$DWT/root/proxmox"; cp "$SRC"/tests/old-buggy/{doomwall.sh,common.sh,dw.py} "$DWT/root/proxmox/"
 cp "$SRC/tests/mock-apply/doomwall.conf.live" "$DWT/root/proxmox/doomwall.conf"
 (cd "$DWT/root/proxmox" && printf 'YES\n' | bash ./doomwall.sh uninstall > "$DWT/old-run.txt" 2>&1); true
 left=$(ntagged); echo "old code: $left tagged containers left of $total"

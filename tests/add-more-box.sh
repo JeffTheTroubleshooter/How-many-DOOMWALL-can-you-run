@@ -42,14 +42,14 @@ for n in node1 node2 node3 node4; do mkdir -p "$DWT/pve/nodes/$n/lxc" "$DWT/pve/
 # a non-doomwall guest that must never be touched
 echo "name: some-vm" > "$DWT/pve/nodes/node1/qemu-server/100.conf"
 
-tar -C "$SRC" -c proxmox dashboard container/bin container/alpine wads doomwall-setup.sh tests/add-more-live.js \
+tar -C "$SRC" -c doomwall.sh uninstall.sh lib config dashboard container/bin container/alpine wads tests/add-more-live.js \
   | tar -C "$DWT/root" -x
 # live-style conf, generic node names, the real 300 split
-cp "$SRC/tests/mock-apply/doomwall.conf.live" "$DWT/root/proxmox/doomwall.conf"
+cp "$SRC/tests/mock-apply/doomwall.conf.live" "$DWT/root/config/doomwall.conf"
 python3 - <<'PY'
 from pathlib import Path
 import os, re
-p=Path(os.environ["DWT"])/"root/proxmox/doomwall.conf"
+p=Path(os.environ["DWT"])/"root/config/doomwall.conf"
 s=p.read_text()
 s=re.sub(r'^NODES=.*$', 'NODES="node1:301-405 node1:601-604 node4:406-427 node3:428-492 node2:497-600"', s, flags=re.M)
 if "NET_MTU" not in s:
@@ -81,7 +81,7 @@ for node, ids in ranges.items():
 print(f"seeded {n} fake containers")
 PY
 
-cd "$DWT/root/proxmox"
+cd "$DWT/root/lib"
 ./make-dashboard-list.sh | tail -3
 
 # start a local dashboard (this box, not his cluster)
@@ -113,7 +113,7 @@ for i in $(seq 1 50); do [ -f "$FLAG_FILE.ready" ] && break; sleep 0.2; done
 echo "======= --dry-run 50 ======="
 ./add-more.sh --dry-run 50 | tee "$DWT/dry-run.txt"
 # conf must be unchanged after dry-run
-grep -q 'NODES="node1:301-405 node1:601-604 node4:406-427 node3:428-492 node2:497-600"' "$DWT/root/proxmox/doomwall.conf"
+grep -q 'NODES="node1:301-405 node1:601-604 node4:406-427 node3:428-492 node2:497-600"' "$DWT/root/config/doomwall.conf"
 
 echo "======= add-more.sh 50 ======="
 ./add-more.sh 50 | tee "$DWT/apply.txt"
@@ -126,8 +126,8 @@ if ! wait $BR_PID; then
   exit 1
 fi
 
-echo "======= scale.sh sees 350 ======="
-./scale.sh --status | tee "$DWT/scale.txt"
+echo "======= status sees 350 ======="
+./status.sh | tee "$DWT/scale.txt"
 grep -q "350 of 350" "$DWT/scale.txt"
 
 echo "======= non-doomwall guest untouched ======="
@@ -135,7 +135,7 @@ test -f "$DWT/pve/nodes/node1/qemu-server/100.conf"
 
 echo "======= --remove-added (box only, fake containers) ======="
 DOOMWALL_YES=1 ./add-more.sh --remove-added | tee "$DWT/undo.txt"
-./scale.sh --status | tee "$DWT/scale-after-undo.txt"
+./status.sh | tee "$DWT/scale-after-undo.txt"
 grep -q "300 of 300" "$DWT/scale-after-undo.txt"
 test -f "$DWT/pve/nodes/node1/qemu-server/100.conf"
 # new ids gone
@@ -143,6 +143,6 @@ test ! -f "$DWT/pve/nodes/node2/lxc/605.conf"
 test -f "$DWT/pve/nodes/node1/lxc/301.conf"
 
 echo
-echo "PASS  add-more.sh 50 on the box: dry-run, apply, live 300->350 tiles, scale 350, undo back to 300"
+echo "PASS  add-more.sh 50 on the box: dry-run, apply, live 300->350 tiles, status 350, undo back to 300"
 echo "screenshot: $SHOT"
 echo "dry-run: $DWT/dry-run.txt"
