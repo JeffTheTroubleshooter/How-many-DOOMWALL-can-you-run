@@ -272,21 +272,6 @@ def print_plan(info, want, pl):
     return adding
 
 # --------------------------------------------------------------------------- create
-def alpine_template(storage):
-    p = sh(["pveam", "list", storage], check=False)
-    out = p.stdout or ""
-    best = ""
-    for line in out.splitlines():
-        if "alpine-" in line and "default" in line:
-            best = line.split()[0]
-    if best:
-        return best
-    # last resort: first word of pveam output (the mock prints a path)
-    for line in out.splitlines():
-        if line.strip():
-            return line.split()[0]
-    raise RuntimeError("no Alpine template found")
-
 def net0_for(vid):
     return dw("netcfg", str(vid))
 
@@ -307,7 +292,7 @@ def copy_tree_to(node, ip):
         return False
     return True
 
-def create_one(node, ip, is_local, vid, template, storage, ts, binp, wad, initd, setup, memory, swap, cores, disk, port, skill, extra):
+def create_one(node, ip, is_local, vid, storage, ts, binp, wad, initd, setup, memory, swap, cores, disk, port, skill, extra):
     net = net0_for(vid)
     # write a tiny conf to push; on the remote node the paths must exist (we copied the tree)
     remote_root = ROOT if is_local else "/root/doom-wall"
@@ -318,8 +303,19 @@ def create_one(node, ip, is_local, vid, template, storage, ts, binp, wad, initd,
     tmp = f"/tmp/doomwall-ct-{vid}.conf"
     open(tmp, "w").write(conf_text)
     # create + start + install, as one remote script so we don't SSH per step
+    # The Alpine template is looked up ON the node that creates the container (right CPU type, one that exists
+    # there, downloaded if missing) - the same way create-containers.sh does it.
     inst = f"""set -e
-pct create {vid} {shlex.quote(template)} --hostname doom-{vid} --ostype alpine --unprivileged 1 \
+ARCH=$(dpkg --print-architecture 2>/dev/null || echo amd64)
+TEMPLATE=$(pveam list {shlex.quote(ts)} 2>/dev/null | awk -v a="_${{ARCH}}." '/alpine-.*-default/ && index($1, a) {{print $1}}' | sort -V | tail -1)
+if [ -z "$TEMPLATE" ]; then
+  pveam update >/dev/null 2>&1 || true
+  T=$(pveam available --section system 2>/dev/null | awk -v a="_${{ARCH}}." '/alpine-.*-default/ && index($2, a) {{print $2}}' | sort -V | tail -1)
+  [ -n "$T" ] || {{ echo "no Alpine template for $ARCH on this node"; exit 1; }}
+  pveam download {shlex.quote(ts)} "$T" >/dev/null
+  TEMPLATE={shlex.quote(ts)}:vztmpl/$T
+fi
+pct create {vid} "$TEMPLATE" --hostname doom-{vid} --ostype alpine --unprivileged 1 \
   --cores {cores} --memory {memory} --swap {swap} \
   --rootfs {shlex.quote(str(storage))}:{disk} --net0 {shlex.quote(net)} \
   --tags doomwall --description 'DOOM WALL game container - created by add-more.sh' \
@@ -361,13 +357,13 @@ def apply_creates(info, pl, dry):
         for vid in ids:
             jobs.append((n, vid))
     if not jobs:
-        return []
+        return [], cfg("NODES"), {}
     lo, hi = jobs[0][1], jobs[-1][1]
     # jobs not necessarily sorted globally
     all_ids = [vid for _, vid in jobs]
     print(f"Adding DOOM {min(all_ids)} … {max(all_ids)}")
     if dry:
-        return []
+        return [], cfg("NODES"), {}
 
     # copy tree to remote nodes that will get new CTs
     loc = local_node()
@@ -396,13 +392,6 @@ def apply_creates(info, pl, dry):
     patch_conf_nodes(compress_ranges(owned_ord), dry=False)
 
     ts = cfg("TEMPLATE_STORAGE", "local")
-    # template is per-node; resolve on the local node and assume the same name exists on others
-    # (already downloaded during the 300-run). Remote create will use the same path.
-    try:
-        template = alpine_template(ts)
-    except Exception as e:
-        patch_conf_nodes(old_nodes, dry=False)
-        raise SystemExit(f"Alpine template: {e}")
     storage = cfg("ROOTFS_STORAGE", "local-lvm")
     binp = os.path.join(ROOT, "container", "bin", "doomwall")
     wad = os.path.join(ROOT, "wads", cfg("WAD", "freedoom1.wad"))
@@ -436,7 +425,7 @@ def apply_creates(info, pl, dry):
             chunk = items[i:i + BATCH]
             with ThreadPoolExecutor(max_workers=len(chunk)) as ex:
                 futs = {ex.submit(create_one, n0["name"], n0["ip"], n0.get("local") or n0["name"] == loc,
-                                  vid, template, storage, ts, binp, wad, initd, setup,
+                                  vid, storage, ts, binp, wad, initd, setup,
                                   memory, swap, cores, disk, port, skill, extra): vid
                         for n0, vid in chunk}
                 for fut in as_completed(futs):
@@ -462,6 +451,18 @@ def apply_creates(info, pl, dry):
             fut.result()
 
     made.sort()
+    # NODES was widened before creating; if some (or all) creations failed, put it back to what really exists
+    planned = {vid for _, vid in jobs}
+    if set(made) != planned:
+        real = {}
+        for v, g in info["ours"].items():
+            real.setdefault(g["node"], []).append(int(v))
+        for n, vid in jobs:
+            if vid in set(made):
+                real.setdefault(n["name"], []).append(vid)
+        real_ord = {k: real[k] for k in order if k in real}
+        patch_conf_nodes(compress_ranges(real_ord) if real_ord else old_nodes, dry=False)
+        print(f"  NODES in config/doomwall.conf set back to what exists ({len(made)} of {len(planned)} were created)")
     return made, old_nodes, owned_ord
 
 def refresh_list():
@@ -484,7 +485,8 @@ def join_round(ids):
               f"start a round if you want them in Endless)")
         return
     if rnd.get("state") != "running":
-        print("  no round is running — start Endless first if you want the new bots in the fight right away")
+        print("  !! No round is running. The new bots will die and stay dead (tiles show SIGNAL LOST) until you open the")
+        print("     dashboard and press START ROUND (Endless keeps every tile alive).")
         return
     q = ",".join(str(i) for i in ids)
     req = urllib.request.Request(base + "/api/round/join?ids=" + q, method="POST")

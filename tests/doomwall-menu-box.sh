@@ -5,7 +5,7 @@ set -euo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 export DWT=$(mktemp -d /tmp/dw-menu.XXXX)
 export DOOMWALL_TEST=1 DOOMWALL_NODE=node1
-export DOOMWALL_PVE=$DWT/pve DOOMWALL_NETD=$DWT/netd DOOMWALL_SYSTEMD=$DWT/systemd
+export DOOMWALL_PVE=$DWT/pve DOOMWALL_NETD=$DWT/netd DOOMWALL_SYSTEMD=$DWT/systemd DOOMWALL_SYSNET=$DWT/sysnet
 export DWT_FIXTURE=$DWT/fx/cluster-readonly.json
 export PATH="$SRC/tests/mock-apply/bin:$PATH"
 export DOOMWALL_DASH_URL=http://127.0.0.1:18081
@@ -36,7 +36,7 @@ json.dump(rec, open(path,"w"), indent=1)
 print("patched node status in fixture")
 PY
 
-mkdir -p "$DWT/root" "$DWT/netd" "$DWT/systemd"
+mkdir -p "$DWT/root" "$DWT/netd" "$DWT/systemd" "$DWT/sysnet/doomnet"
 for n in node1 node2 node3 node4; do
   mkdir -p "$DWT/pve/nodes/$n/lxc" "$DWT/pve/nodes/$n/qemu-server" "$DWT/pve/nodes/$n"
 done

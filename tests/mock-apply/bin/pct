@@ -19,6 +19,12 @@ find_conf() {
 missing() { echo "Configuration file 'nodes/$node/lxc/$1.conf' does not exist" >&2; exit 2; }
 cmd=$1
 if [ "$cmd" = create ]; then
+  # DWT_STRICT_TEMPLATE: like Proxmox, refuse a template that is not for this CPU type / not downloaded
+  if [ -n "${DWT_STRICT_TEMPLATE:-}" ]; then
+    case "$3" in *arm64*) echo "unable to create CT $2 - volume '$3' does not exist" >&2; exit 255 ;; esac
+    [ -n "${DWT_PVEAM_EMPTY:-}" ] && [ ! -f "$DWT/pveam-downloaded" ] && { echo "volume '$3' does not exist" >&2; exit 255; }
+  fi
+  [ -n "${DWT_PCT_FAIL_CREATE:-}" ] && { echo "unable to create CT $2 - storage full" >&2; exit 255; }
   id=$2; shift 2; net=""; while [ $# -gt 0 ]; do [ "$1" = --net0 ] && net=$2; shift; done
   mkdir -p "$pve/nodes/$node/lxc"
   printf 'tags: doomwall\nnet0: %s\n#running\n' "$net" > "$pve/nodes/$node/lxc/$id.conf"

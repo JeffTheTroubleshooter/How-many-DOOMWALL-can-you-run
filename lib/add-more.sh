@@ -9,5 +9,6 @@
 # It never touches a non-doomwall guest or vmbr0. Nothing is deleted unless you run
 # --remove-added and type YES.
 source "$(dirname "$0")/common.sh"; need_root_pve
+case "${1:-}" in -h|--help|--remove-added|--undo|--remove) ;; *) wall_ready || exit 1 ;; esac
 export HERE ROOT DW
 exec python3 "$HERE/add-more.py" "$@"

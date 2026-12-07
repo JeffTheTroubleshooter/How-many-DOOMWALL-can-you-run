@@ -4,7 +4,7 @@ set -euo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 export DWT=$(mktemp -d /tmp/dw-addmore.XXXX)
 export DOOMWALL_TEST=1 DOOMWALL_NODE=node1
-export DOOMWALL_PVE=$DWT/pve DOOMWALL_NETD=$DWT/netd DOOMWALL_SYSTEMD=$DWT/systemd
+export DOOMWALL_PVE=$DWT/pve DOOMWALL_NETD=$DWT/netd DOOMWALL_SYSTEMD=$DWT/systemd DOOMWALL_SYSNET=$DWT/sysnet
 export DWT_FIXTURE=$DWT/fx/cluster-readonly.json
 export PATH="$SRC/tests/mock-apply/bin:$PATH"
 export DOOMWALL_DASH_URL=http://127.0.0.1:18080
@@ -37,11 +37,15 @@ json.dump(rec, open(path,"w"), indent=1)
 print("patched node status in fixture")
 PY
 
-mkdir -p "$DWT/root" "$DWT/netd" "$DWT/systemd"
+mkdir -p "$DWT/root" "$DWT/netd" "$DWT/systemd" "$DWT/sysnet/doomnet"
 for n in node1 node2 node3 node4; do mkdir -p "$DWT/pve/nodes/$n/lxc" "$DWT/pve/nodes/$n/qemu-server" "$DWT/pve/nodes/$n"; done
 # a non-doomwall guest that must never be touched
 echo "name: some-vm" > "$DWT/pve/nodes/node1/qemu-server/100.conf"
 
+# the DOOM network exists (fake SDN, gateway file) and the dashboard service is installed
+echo "iface doomnet inet static" > "$DWT/netd/doomwall-gw"
+python3 -c "import json,os; T=os.environ['DWT']; json.dump({'zones':[{'zone':'dwall','type':'vxlan'}],'vnets':[{'vnet':'doomnet','zone':'dwall'}],'subnets':{}}, open(T+'/sdn.json','w'))"
+cp "$SRC/dashboard/doomwall-dashboard.service" "$DWT/systemd/"
 tar -C "$SRC" -c doomwall.sh uninstall.sh lib config dashboard container/bin container/alpine wads tests/add-more-live.js \
   | tar -C "$DWT/root" -x
 # live-style conf, generic node names, the real 300 split

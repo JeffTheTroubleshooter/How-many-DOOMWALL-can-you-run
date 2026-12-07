@@ -64,10 +64,16 @@ do_status() {
   echo
   echo "Dashboard: $(dashboard_url)"
   echo "Service:   doomwall-dashboard  (systemd)"
+  round_note
+  local out
+  out=$($DW check-wall 2>&1) || true
+  case "$out" in *FATAL*|*UNIT-MISSING*) echo; echo "Problems found:"; echo "$out" | sed -e 's/^FATAL /  !! /' -e 's/^UNIT-MISSING /  !! dashboard service missing: /'
+    echo "  Add more / Restart dashboard will refuse until option 1 (First-time setup) has been run." ;; esac
 }
 
 do_add() {
   local n="" dry=0 a
+  wall_ready || return 1
   for a in "$@"; do
     case "$a" in
       --dry-run|-n) dry=1 ;;
@@ -99,6 +105,7 @@ do_add() {
 
 
 do_restart_dashboard() {
+  wall_ready || return 1
   echo "Restarting doomwall-dashboard..."
   if systemctl restart doomwall-dashboard; then
     echo "Dashboard restarted.  $(dashboard_url)"

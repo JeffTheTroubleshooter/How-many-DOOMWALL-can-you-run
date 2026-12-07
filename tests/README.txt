@@ -25,6 +25,10 @@ uninstall-box.sh      box test of uninstall.sh. Reproduces the first uninstall's
                       (old-buggy/, the old proxmox/ layout) must leave containers behind, the new one must remove all of them
                       on every node, abort if any remain, handle locked containers, and be safe to re-run.
 
+wall-ready-box.sh     box test for "added containers but no signal": native-CPU Alpine template per node, NODES rolled back
+                      when creates fail, Add more / Restart dashboard refuse when the DOOM network or containers are missing,
+                      missing dashboard service is installed, status says when no round is running.
+
 doomwall-menu-box.sh  box test of doomwall.sh (fake pvesh/pct/ssh/systemctl/SDN; nothing real is touched).
                       Covers the menu, add-more y/N, the YES gate, and full uninstall (containers, DOOM network,
                       dashboard, game files, and doom-wall-backup-*/.bak/add-more-state; other guests, vmbr0, and

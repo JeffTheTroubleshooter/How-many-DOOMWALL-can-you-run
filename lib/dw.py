@@ -90,6 +90,42 @@ def ours(c, only_node=None):
     return sorted(out, key=lambda x: x["id"])
 
 
+def check_wall(c):
+    """Is there a wall to add to / show? Prints FATAL lines (run first-time setup) or UNIT-MISSING (fixable)."""
+    bad = []
+    try:
+        if not nodes(c):
+            bad.append("NODES in config/doomwall.conf is empty")
+    except Exception:
+        bad.append("NODES in config/doomwall.conf is not set up (still the example?)")
+    if not bad:
+        try:
+            have = ours(c)
+        except Exception as e:
+            have, _ = [], bad.append(f"cannot read the cluster ({e})")
+        if not have and not bad:
+            bad.append("no DOOM WALL containers (tag doomwall) exist yet")
+    bridge = c.get("BRIDGE", "vmbr0")
+    if bridge == "doomnet":
+        try:
+            vnets = pvesh("get", "/cluster/sdn/vnets")
+        except Exception:
+            vnets = None
+        if vnets is not None and not any(v.get("vnet") == "doomnet" for v in vnets):
+            bad.append("the DOOM network (SDN vnet doomnet in zone dwall, 10.77.0.0/16) does not exist")
+        if not os.path.exists(os.path.join(os.environ.get("DOOMWALL_SYSNET", "/sys/class/net"), "doomnet")):
+            bad.append("the doomnet bridge does not exist on this node")
+        netd = os.environ.get("DOOMWALL_NETD", "/etc/network/interfaces.d")
+        if not os.path.exists(os.path.join(netd, "doomwall-gw")):
+            bad.append("this node has no dashboard address on doomnet (interfaces.d/doomwall-gw): the dashboard could not reach the games")
+    for b in bad:
+        print("FATAL " + b)
+    unit = os.path.join(os.environ.get("DOOMWALL_SYSTEMD", "/etc/systemd/system"), "doomwall-dashboard.service")
+    if not os.path.exists(unit):
+        print("UNIT-MISSING " + unit)
+    return 1 if bad else 0
+
+
 def container_ip(c, node, vmid):
     try:
         for i in pvesh("get", f"/nodes/{node}/lxc/{vmid}/interfaces") or []:
@@ -150,6 +186,8 @@ def main():
                 print(s.get("ip", "")); return
     elif cmd == "local-node":
         print(os.environ.get("DOOMWALL_NODE") or os.uname().nodename.split(".")[0])
+    elif cmd == "check-wall":                 # dw.py check-wall -> problem lines; exit 1 if the wall is not set up
+        sys.exit(check_wall(c))
     elif cmd == "dashboard-list":             # writes ../dashboard/containers.json
         port = int(c.get("GAME_PORT", 8666))
         items = []
@@ -173,7 +211,7 @@ def main():
         os.replace(path + ".tmp", path)
         print(f"\nWrote {len(items)} containers to {path}")
     else:
-        sys.exit("usage: dw.py get|range|nodes|netcfg|where|list|node-ip|local-node|dashboard-list")
+        sys.exit("usage: dw.py get|range|nodes|netcfg|where|list|node-ip|local-node|check-wall|dashboard-list")
 
 
 if __name__ == "__main__":

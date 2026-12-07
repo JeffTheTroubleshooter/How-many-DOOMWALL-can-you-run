@@ -1,2 +1,17 @@
 #!/bin/bash
-echo "local:vztmpl/alpine-3.22-default_20250617_amd64.tar.xz tzst 3MB"
+# fake pveam. DWT_PVEAM_ARM64=1 adds an arm64 template that sorts LAST (the real proxmox node had both).
+# DWT_PVEAM_EMPTY=1 lists nothing, so the "download" path is used.
+case "$1" in
+  list)
+    [ -n "${DWT_PVEAM_EMPTY:-}" ] && [ ! -f "${DWT:-/nonexistent}/pveam-downloaded" ] && exit 0
+    echo "local:vztmpl/alpine-3.22-default_20250617_amd64.tar.xz tzst 3MB"
+    [ -n "${DWT_PVEAM_ARM64:-}" ] && echo "local:vztmpl/alpine-3.24-default_20261105_arm64.tar.xz tzst 3MB"
+    exit 0 ;;
+  available)
+    echo "system alpine-3.22-default_20250617_amd64.tar.xz"
+    echo "system alpine-3.24-default_20261105_arm64.tar.xz"
+    exit 0 ;;
+  download) echo "pveam $*" >> "${DWT:-/tmp}/log"; touch "${DWT:-/tmp}/pveam-downloaded"; exit 0 ;;
+  update) exit 0 ;;
+esac
+exit 0
