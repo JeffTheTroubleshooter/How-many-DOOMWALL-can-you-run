@@ -20,6 +20,11 @@ all-view-firefox.js   ALL view against a running wall with headless Firefox: til
 check-wall.py         health-check a running dashboard: python3 tests/check-wall.py [host:port]
                       default is 127.0.0.1:8080
 
+uninstall-box.sh      box test of proxmox/doomwall-uninstall.sh. Reproduces the first uninstall's bug (plain ssh inside a
+                      while-read loop ate the loop's input, so only 1 container was destroyed): the vendored old script
+                      (old-buggy/doomwall-7e50d15.sh) must leave containers behind, the new one must remove all of them
+                      on every node, abort if any remain, handle locked containers, and be safe to re-run.
+
 doomwall-menu-box.sh  box test of proxmox/doomwall.sh (fake pvesh/pct/ssh/systemctl/SDN; nothing real is touched).
                       Covers the menu, add-more y/N, the YES gate, and full uninstall (containers, DOOM network,
                       dashboard, game files, and doom-wall-backup-*/.bak/add-more-state; other guests, vmbr0, and

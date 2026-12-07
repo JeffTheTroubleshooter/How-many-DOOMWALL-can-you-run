@@ -1,25 +1,48 @@
 #!/bin/bash
+# Fake pct. Behaves like the real one for what the uninstall needs:
+#   DWT_STRICT_PCT=1   a node can only see its own containers (like the real pct)
+#   DWT_PCT_STUCK="id" destroy always fails for these ids (even with --force)
+#   a "lock:" line in a conf makes stop/destroy fail until "pct unlock" (unless --force)
 echo "pct[$DOOMWALL_NODE] $*" >> "$DWT/log"
 node=${DOOMWALL_NODE:-node1}
 pve=${DOOMWALL_PVE}
 find_conf() {
   local id=$1
   if [ -f "$pve/nodes/$node/lxc/$id.conf" ]; then echo "$pve/nodes/$node/lxc/$id.conf"; return; fi
-  local d n
+  [ -n "${DWT_STRICT_PCT:-}" ] && return 1
+  local n
   for n in "$pve"/nodes/*/lxc/"$id".conf; do
     [ -f "$n" ] && echo "$n" && return
   done
   return 1
 }
-if [ "$1" = create ]; then
+missing() { echo "Configuration file 'nodes/$node/lxc/$1.conf' does not exist" >&2; exit 2; }
+cmd=$1
+if [ "$cmd" = create ]; then
   id=$2; shift 2; net=""; while [ $# -gt 0 ]; do [ "$1" = --net0 ] && net=$2; shift; done
   mkdir -p "$pve/nodes/$node/lxc"
   printf 'tags: doomwall\nnet0: %s\n#running\n' "$net" > "$pve/nodes/$node/lxc/$id.conf"
-elif [ "$1" = start ]; then
+elif [ "$cmd" = start ]; then
   f=$(find_conf "$2") && grep -q '#running' "$f" || echo '#running' >> "$f"
-elif [ "$1" = stop ]; then
-  f=$(find_conf "$2") && [ -n "$f" ] && sed -i '/#running/d' "$f"
-elif [ "$1" = destroy ]; then
-  f=$(find_conf "$2") && [ -n "$f" ] && rm -f "$f"
+elif [ "$cmd" = status ]; then
+  f=$(find_conf "$2") || missing "$2"
+  if grep -q '#running' "$f"; then echo "status: running"; else echo "status: stopped"; fi
+elif [ "$cmd" = config ]; then
+  f=$(find_conf "$2") || missing "$2"
+  grep -v '^#' "$f"
+elif [ "$cmd" = unlock ]; then
+  f=$(find_conf "$2") || missing "$2"
+  sed -i '/^lock:/d' "$f"
+elif [ "$cmd" = stop ]; then
+  f=$(find_conf "$2") || missing "$2"
+  grep -q '^lock:' "$f" && { echo "CT is locked ($(sed -n 's/^lock: *//p' "$f"))" >&2; exit 1; }
+  sed -i '/#running/d' "$f"
+elif [ "$cmd" = destroy ]; then
+  id=$2
+  f=$(find_conf "$id") || missing "$id"
+  for s in ${DWT_PCT_STUCK:-}; do [ "$s" = "$id" ] && { echo "unable to destroy CT $id: storage busy" >&2; exit 1; }; done
+  if grep -q '^lock:' "$f" && ! printf '%s ' "$@" | grep -q -- '--force 1'; then echo "CT is locked ($(sed -n 's/^lock: *//p' "$f"))" >&2; exit 1; fi
+  if grep -q '#running' "$f" && ! printf '%s ' "$@" | grep -q -- '--force 1'; then echo "CT $id is running - destroy failed" >&2; exit 1; fi
+  rm -f "$f"
 fi
 exit 0

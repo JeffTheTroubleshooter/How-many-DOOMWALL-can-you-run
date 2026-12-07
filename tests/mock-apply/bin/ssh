@@ -1,9 +1,16 @@
 #!/bin/bash
 # Fake ssh: checks the safe options are used, "copies" to a per-node folder and runs the remote command there.
-alias=""; kh=""; args=("$@")
-while [ $# -gt 0 ]; do case "$1" in -o) case "$2" in HostKeyAlias=*) alias=${2#*=};; UserKnownHostsFile=*) kh=${2#*=};; esac; shift 2;; root@*) shift; break;; *) shift;; esac; done
-echo "ssh[$alias] kh=$kh :: $*" >> "$DWT/log"
+#   DWT_SSH_DRAIN_STDIN=1  behave like real ssh: without -n it swallows the caller's stdin
+#   DWT_SSH_DOWN="node3"   these nodes are unreachable (exit 255)
+alias=""; kh=""; has_n=0
+while [ $# -gt 0 ]; do case "$1" in -n) has_n=1; shift;; -o) case "$2" in HostKeyAlias=*) alias=${2#*=};; UserKnownHostsFile=*) kh=${2#*=};; esac; shift 2;; root@*) shift; break;; *) shift;; esac; done
+echo "ssh[$alias] n=$has_n kh=$kh :: $*" >> "$DWT/log"
 [ -n "$alias" ] && [ -n "$kh" ] || { echo "UNSAFE SSH (no HostKeyAlias/known_hosts)" >> "$DWT/log"; exit 1; }
+for d in ${DWT_SSH_DOWN:-}; do [ "$d" = "$alias" ] && { echo "ssh: connect to host $alias port 22: No route to host" >&2; exit 255; }; done
 R="$DWT/remote/$alias"; mkdir -p "$R"
 cmd="$*"; cmd=${cmd//\/root\/doom-wall/$R/doom-wall}
-mkdir -p "$R/doom-wall"; DOOMWALL_NODE=$alias bash -c "$cmd"
+[ -n "${DWT_SSH_NOMKTREE:-}" ] || mkdir -p "$R/doom-wall"
+if [ "$has_n" = 1 ]; then DOOMWALL_NODE=$alias bash -c "$cmd" </dev/null; exit $?; fi
+DOOMWALL_NODE=$alias bash -c "$cmd"; rc=$?
+[ -n "${DWT_SSH_DRAIN_STDIN:-}" ] && cat >/dev/null 2>&1   # real ssh reads all of stdin
+exit $rc

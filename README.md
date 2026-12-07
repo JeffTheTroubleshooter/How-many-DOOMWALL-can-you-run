@@ -104,6 +104,19 @@ cd /root/doom-wall/proxmox
 ./doomwall.sh uninstall --dry-run   # list first, change nothing
 ```
 
+The uninstall itself is one standalone script, `proxmox/doomwall-uninstall.sh`. It needs nothing
+from `/root/doom-wall`, so you can copy just that file to `/root` of any node and run it even if the
+game folder, dashboard, or network are already gone (it is safe to re-run):
+
+```
+/root/doomwall-uninstall.sh --dry-run   # list everything, change nothing
+/root/doomwall-uninstall.sh             # same list, then type YES (capital letters) to proceed
+```
+
+It destroys the containers first (stop, then `destroy --purge`, locked ones unlocked, every node in
+parallel), then re-reads every node and **stops without touching the network, service, or files if
+any tagged container is still there**. Only after zero remain does it remove the rest.
+
 Full uninstall stops and deletes every container tagged `doomwall`, removes the
 DOOM network setup created (SDN zone `dwall`, vnet `doomnet`, subnet 10.77.0.0/16,
 and the dashboard address file), disables and removes the `doomwall-dashboard`

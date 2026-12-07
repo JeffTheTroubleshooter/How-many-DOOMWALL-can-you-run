@@ -199,6 +199,7 @@ test ! -e "$DWT/pve/nodes/node2/lxc/1001.conf"
 test -f "$DWT/pve/nodes/node1/lxc/301.conf"
 assert_untouched
 
+export DWT_SSH_NOMKTREE=1   # preflight ssh must not recreate remote folders in the fake
 echo "======= 5c) full uninstall dry-run (menu 2 and flag) ======="
 ./doomwall.sh uninstall --dry-run | tee "$DWT/wipe-dry.txt"
 grep -q "FULL UNINSTALL of the DOOM WALL" "$DWT/wipe-dry.txt"
